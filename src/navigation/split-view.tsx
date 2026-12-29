@@ -4,10 +4,10 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Notice } from '@/components/notice';
 import { GameScreen } from '@/screens/game';
 import { PlayerScreen } from '@/screens/player';
 import { TeamScreen } from '@/screens/team';
+import { usePreferredLeague } from '@/state/preferences';
 import { colors, layout, space, typography } from '@/theme';
 import { detailEntryFromPath, detailHref, detailKey, detailParams, type DetailEntry } from './hrefs';
 import {
@@ -35,6 +35,20 @@ export function SplitView({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const params = useGlobalSearchParams();
   const router = useRouter();
+  const league = usePreferredLeague();
+  const lastLeague = useRef(league);
+  const initial = useRef(pathname === '/' && !params.date);
+
+  useEffect(() => {
+    if (!focused || pathname !== '/' || params.date) initial.current = false;
+    // Entity IDs can repeat across leagues. Drop the previous pane selection
+    // in each retained tab when its browse league changes.
+    if (lastLeague.current !== league) {
+      lastLeague.current = league;
+      initial.current = false;
+      setHistory([]);
+    }
+  }, [focused, pathname, params.date, league]);
   const insets = useSafeAreaInsets();
 
   // Move the open detail between the stack and the pane when the width
@@ -61,10 +75,21 @@ export function SplitView({ children }: { children: ReactNode }) {
     }
   }, [split, focused, pathname, params, history, router]);
 
-  const root = history[0];
+  const top = history.at(-1);
   const listLinks = useMemo<SplitLinks>(
-    () => ({ open: (entry) => setHistory([entry]), selectedKey: root ? detailKey(root) : null }),
-    [root],
+    () => ({
+      open: (entry) => {
+        initial.current = false;
+        setHistory([entry]);
+      },
+      openInitial: (entry) => {
+        if (!initial.current) return;
+        initial.current = false;
+        setHistory((current) => current.length ? current : [entry]);
+      },
+      selectedKey: top ? detailKey(top) : null,
+    }),
+    [top],
   );
   const paneLinks = useMemo<SplitLinks>(
     () => ({ open: (entry) => setHistory((current) => [...current, entry]), selectedKey: null }),
@@ -75,7 +100,6 @@ export function SplitView({ children }: { children: ReactNode }) {
   // rail, a landscape notch) even in the left column. The column reaches that
   // far under the detail pane, so its visible part keeps the full list width.
   const overlap = split && Platform.OS === 'ios' ? insets.right : 0;
-  const top = history.at(-1);
   return (
     <View style={styles.row}>
       <View
@@ -104,15 +128,16 @@ export function SplitView({ children }: { children: ReactNode }) {
 
 function PaneEntry({ entry, onBack }: { entry: DetailEntry; onBack: (() => void) | null }) {
   const [header] = useState(createPaneHeaderStore);
+  const insets = useSafeAreaInsets();
   const pane = useMemo(() => ({ params: detailParams(entry), header }), [entry, header]);
   return (
     <>
-      <PaneHeader store={header} onBack={onBack} />
-      <HeaderHeightContext value={0}>
+      <HeaderHeightContext value={insets.top + PANE_HEADER_HEIGHT}>
         <DetailPaneContext value={pane}>
           <DetailScreen entry={entry} />
         </DetailPaneContext>
       </HeaderHeightContext>
+      <PaneHeader store={header} onBack={onBack} />
     </>
   );
 }
@@ -130,16 +155,17 @@ function DetailScreen({ entry }: { entry: DetailEntry }) {
 
 function PaneHeader({ store, onBack }: { store: PaneHeaderStore; onBack: (() => void) | null }) {
   const insets = useSafeAreaInsets();
-  const { title, headerTitle, headerRight } = usePaneHeaderOptions(store);
-  const text = title ?? '';
+  const { headerRight } = usePaneHeaderOptions(store);
+  if (!onBack && !headerRight) return null;
   return (
     <View
+      pointerEvents="box-none"
       style={[
         styles.header,
         { paddingTop: insets.top, paddingRight: space.sm + insets.right, height: insets.top + PANE_HEADER_HEIGHT },
       ]}
     >
-      <View style={styles.side}>
+      <View pointerEvents="box-none">
         {onBack ? (
           <Pressable
             onPress={onBack}
@@ -157,16 +183,7 @@ function PaneHeader({ store, onBack }: { store: PaneHeaderStore; onBack: (() => 
           </Pressable>
         ) : null}
       </View>
-      <View style={styles.title}>
-        {typeof headerTitle === 'function' ? (
-          headerTitle({ children: text, tintColor: colors.text })
-        ) : (
-          <Text numberOfLines={1} accessibilityRole="header" style={[typography.headline, styles.titleText]}>
-            {typeof headerTitle === 'string' ? headerTitle : text}
-          </Text>
-        )}
-      </View>
-      <View style={[styles.side, styles.right]}>
+      <View pointerEvents="box-none">
         {headerRight?.({ tintColor: colors.text, canGoBack: onBack !== null })}
       </View>
     </View>
@@ -177,7 +194,14 @@ function EmptyPane() {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.empty, { paddingTop: insets.top }]}>
-      <Notice title="Nothing selected" message="Choose a game, team, or player to see it here." />
+      <SymbolView name={{ ios: 'basketball', android: 'sports_basketball', web: 'sports_basketball' }}
+        size={40} tintColor={colors.textTertiary} />
+      <Text style={{ fontSize: 20, fontWeight: '700', textAlign: 'center', color: colors.text }}>
+        Choose a game, team, or player
+      </Text>
+      <Text style={[typography.subhead, { color: colors.textTertiary, textAlign: 'center' }]}>
+        Details appear here while you keep browsing.
+      </Text>
     </View>
   );
 }
@@ -198,20 +222,14 @@ const styles = StyleSheet.create({
     borderLeftColor: colors.hairline,
   },
   header: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: space.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-    backgroundColor: colors.background,
-  },
-  side: {
-    width: 88,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  right: {
-    justifyContent: 'flex-end',
   },
   back: {
     width: layout.minTouch,
@@ -219,16 +237,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  titleText: {
-    textAlign: 'center',
-  },
   empty: {
     flex: 1,
+    gap: 10,
+    paddingHorizontal: space.xxl,
+    alignItems: 'center',
     justifyContent: 'center',
   },
 });

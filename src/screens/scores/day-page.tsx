@@ -1,3 +1,5 @@
+import { useIsFocused } from 'expo-router';
+import { useEffect } from 'react';
 import { FlatList, RefreshControl } from 'react-native';
 import { useScoreboard } from '@/api/queries';
 import { Notice } from '@/components/notice';
@@ -5,6 +7,7 @@ import { QueryFallback } from '@/components/query-fallback';
 import { RefreshError } from '@/components/refresh-error';
 import { longDateLabel, type IanaZone, type Ymd } from '@/domain/dates';
 import type { League } from '@/domain/league';
+import { useSplitLinks } from '@/navigation/split';
 import { colors, space } from '@/theme';
 import { ScoreRow } from './score-row';
 
@@ -21,6 +24,16 @@ type DayPageProps = {
 export function DayPage({ league, date, zone, visible, width }: DayPageProps) {
   const scoreboard = useScoreboard({ league, date, zone, visible });
   const { state } = scoreboard;
+  const focused = useIsFocused();
+  const split = useSplitLinks();
+  const first = state.kind === 'ready' ? state.data.games[0] : null;
+
+  useEffect(() => {
+    if (focused && visible && first && split && !split.selectedKey) {
+      split.openInitial?.({ kind: 'game', ref: { league, id: first.id } });
+    }
+  }, [first, focused, league, split, visible]);
+
   return (
     <FlatList
       testID={`games-${date}`}
