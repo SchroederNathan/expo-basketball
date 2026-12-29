@@ -1,65 +1,41 @@
-import SegmentedControl from '@expo/ui/community/segmented-control';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import type { BoxPlayer, BoxStats, BoxTeam } from '@/api/schemas';
-import { InfoRows } from '@/components/info-rows';
+import { StyleSheet, Text, View } from 'react-native';
+import type { BoxPlayer, BoxStats, BoxTeam, GameDetail } from '@/api/schemas';
 import { Notice } from '@/components/notice';
 import { RowLink } from '@/components/row-link';
-import { SectionLabel } from '@/components/section-label';
 import type { League } from '@/domain/league';
 import { playerHref } from '@/navigation/hrefs';
 import { colors, layout, space, typography } from '@/theme';
+import { GameFilter, GameFilters } from './game-filters';
+import { GameLeaders } from './leaders';
 
-type Column = {
-  readonly key: keyof BoxStats;
-  readonly label: string;
-  readonly spoken: string;
-  readonly width: number;
-  readonly strong?: boolean;
-};
+type Stat = { key: keyof BoxStats; label: string; spoken: string };
 
-const COLUMNS: readonly Column[] = [
-  { key: 'min', label: 'MIN', spoken: 'minutes', width: 40 },
-  { key: 'pts', label: 'PTS', spoken: 'points', width: 40, strong: true },
-  { key: 'reb', label: 'REB', spoken: 'rebounds', width: 40 },
-  { key: 'ast', label: 'AST', spoken: 'assists', width: 40 },
-  { key: 'fg', label: 'FG', spoken: 'field goals', width: 58 },
-  { key: 'tp', label: '3PT', spoken: 'threes', width: 52 },
-  { key: 'ft', label: 'FT', spoken: 'free throws', width: 52 },
-  { key: 'stl', label: 'STL', spoken: 'steals', width: 40 },
-  { key: 'blk', label: 'BLK', spoken: 'blocks', width: 40 },
-  { key: 'to', label: 'TO', spoken: 'turnovers', width: 36 },
-  { key: 'oreb', label: 'OREB', spoken: 'offensive rebounds', width: 48 },
-  { key: 'dreb', label: 'DREB', spoken: 'defensive rebounds', width: 48 },
-  { key: 'pf', label: 'PF', spoken: 'fouls', width: 36 },
-  { key: 'pm', label: '+/-', spoken: 'plus minus', width: 44 },
+const STAT_ROWS: readonly Stat[][] = [
+  [
+    { key: 'min', label: 'MIN', spoken: 'minutes' },
+    { key: 'pts', label: 'PTS', spoken: 'points' },
+    { key: 'reb', label: 'REB', spoken: 'rebounds' },
+    { key: 'ast', label: 'AST', spoken: 'assists' },
+  ],
+  [
+    { key: 'fg', label: 'FG', spoken: 'field goals' },
+    { key: 'tp', label: '3PT', spoken: 'threes' },
+    { key: 'pm', label: '+/-', spoken: 'plus minus' },
+    { key: 'ft', label: 'FT', spoken: 'free throws' },
+  ],
+  [
+    { key: 'stl', label: 'STL', spoken: 'steals' },
+    { key: 'blk', label: 'BLK', spoken: 'blocks' },
+    { key: 'to', label: 'TO', spoken: 'turnovers' },
+    { key: 'pf', label: 'PF', spoken: 'fouls' },
+  ],
 ];
 
-// Table text stops growing here, so the fixed name column and the scrolling
-// stat columns keep the same row heights.
-const MAX_TABLE_SCALE = 1.6;
+const stats = STAT_ROWS.flat();
 
-type TableRow =
-  | { readonly kind: 'heading'; readonly key: string; readonly label: string }
-  | { readonly kind: 'player'; readonly key: string; readonly player: BoxPlayer }
-  | { readonly kind: 'totals'; readonly key: string; readonly totals: BoxStats };
-
-function tableRows(team: BoxTeam): TableRow[] {
-  return [
-    { kind: 'heading', key: 'starters', label: 'Starters' },
-    ...team.starters.map((player): TableRow => ({ kind: 'player', key: `s-${player.id}`, player })),
-    ...(team.bench.length > 0
-      ? [
-          { kind: 'heading', key: 'bench', label: 'Bench' } satisfies TableRow,
-          ...team.bench.map((player): TableRow => ({ kind: 'player', key: `b-${player.id}`, player })),
-        ]
-      : []),
-    { kind: 'totals', key: 'totals', totals: team.totals },
-  ];
-}
-
-function spokenStats(stats: BoxStats): string {
-  return COLUMNS.filter((column) => stats[column.key] !== '')
-    .map((column) => `${stats[column.key]} ${column.spoken}`)
+function spokenStats(row: BoxStats): string {
+  return stats.filter(({ key }) => row[key] !== '')
+    .map(({ key, spoken }) => `${row[key]} ${spoken}`)
     .join(', ');
 }
 
@@ -69,207 +45,133 @@ function playerLabel(player: BoxPlayer): string {
   return [player.fullName || player.name, role, line].filter(Boolean).join(', ');
 }
 
-type BoxScoreProps = {
-  league: League;
-  box: readonly BoxTeam[];
-  side: number;
-  onSideChange: (side: number) => void;
+export type BoxItem =
+  | { kind: 'heading'; key: 'starters' | 'bench' }
+  | { kind: 'player'; key: string; player: BoxPlayer }
+  | { kind: 'totals'; key: 'totals'; totals: BoxStats };
+
+// Feed individual player grids into the game's existing virtualized list.
+export function boxRows(team: BoxTeam | undefined): BoxItem[] {
+  if (!team?.starters.length) return [];
+  return [
+    { kind: 'heading', key: 'starters' },
+    ...team.starters.map((player): BoxItem => ({ kind: 'player', key: `s-${player.id}`, player })),
+    { kind: 'heading', key: 'bench' },
+    ...team.bench.map((player): BoxItem => ({ kind: 'player', key: `b-${player.id}`, player })),
+    { kind: 'totals', key: 'totals', totals: team.totals },
+  ];
+}
+
+type BoxHeaderProps = {
+  detail: GameDetail;
+  team: BoxTeam | undefined;
+  onSelect: (index: number) => void;
 };
 
-export function BoxScore({ league, box, side, onSideChange }: BoxScoreProps) {
-  const { fontScale } = useWindowDimensions();
-  const team = box[side] ?? box[0];
-  if (team === undefined || team.starters.length + team.bench.length === 0) {
-    return <Notice title="The box score fills in at tip-off." />;
-  }
-  const scale = Math.max(1, Math.min(fontScale, MAX_TABLE_SCALE));
-  const rowHeight = Math.round(44 * scale);
-  const nameWidth = Math.round(140 * Math.min(scale, 1.25));
-  const statsWidth = COLUMNS.reduce((total, column) => total + Math.round(column.width * scale), 0);
-  const rows = tableRows(team);
+export function BoxHeader({ detail, team, onSelect }: BoxHeaderProps) {
   return (
-    <View>
-      {box.length > 1 ? (
-        <SegmentedControl
-          values={box.map((entry) => entry.name || entry.abbr)}
-          selectedIndex={side}
-          onChange={(event) => onSideChange(event.nativeEvent.selectedSegmentIndex)}
-          accessibilityLabel="Team"
-          style={styles.toggle}
-        />
+    <View style={styles.header}>
+      <GameLeaders league={detail.game.league} leaders={detail.leaders} />
+      {team ? (
+        <GameFilters>
+          {detail.box.map((option, index) => (
+            <GameFilter
+              key={option.id ?? index}
+              label={option.name || option.abbr}
+              logo={option.logo}
+              selected={option === team}
+              onPress={() => onSelect(index)}
+              testID={index === 0 ? 'box-away' : 'box-home'}
+            />
+          ))}
+        </GameFilters>
       ) : null}
-      <View style={styles.table}>
-        <View style={{ width: nameWidth }}>
-          {rows.map((row) => {
-            switch (row.kind) {
-              case 'heading':
-                return (
-                  <View key={row.key} style={[styles.cell, styles.nameCell, { height: rowHeight }]}>
-                    <Text maxFontSizeMultiplier={MAX_TABLE_SCALE} accessibilityRole="header" style={typography.label}>
-                      {row.label}
-                    </Text>
-                  </View>
-                );
-              case 'player':
-                return (
-                  <RowLink key={row.key} href={playerHref({ league, id: row.player.id })}
-                      accessibilityLabel={playerLabel(row.player)}
-                      style={[
-                        styles.cell,
-                        styles.nameCell,
-                        styles.divider,
-                        { height: rowHeight },
-                      ]}
-                    >
-                      {row.player.onCourt ? <View style={styles.onCourt} /> : null}
-                      <Text
-                        numberOfLines={1}
-                        maxFontSizeMultiplier={MAX_TABLE_SCALE}
-                        style={[
-                          typography.subhead,
-                          styles.name,
-                          { color: row.player.didNotPlay ? colors.textTertiary : colors.text },
-                        ]}
-                      >
-                        {row.player.name}
-                      </Text>
-                      <Text maxFontSizeMultiplier={MAX_TABLE_SCALE} style={typography.caption}>
-                        {row.player.position}
-                      </Text>
-                  </RowLink>
-                );
-              case 'totals':
-                return (
-                  <View
-                    key={row.key}
-                    accessible
-                    accessibilityLabel={`Team totals, ${spokenStats(row.totals)}`}
-                    style={[styles.cell, styles.nameCell, styles.divider, { height: rowHeight }]}
-                  >
-                    <Text maxFontSizeMultiplier={MAX_TABLE_SCALE} style={[typography.subhead, styles.name]}>
-                      Team
-                    </Text>
-                  </View>
-                );
-              default: {
-                const exhaustive: never = row;
-                return exhaustive;
-              }
-            }
-          })}
+      {!team?.starters.length ? (
+        <View testID="box-empty">
+          <Notice title="The box score fills in at tip-off." />
         </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-          contentContainerStyle={{ paddingRight: layout.screenPadding }}
-        >
-          <View style={{ width: statsWidth }}>
-            {rows.map((row) => {
-              if (row.kind === 'heading') {
-                return (
-                  <View key={row.key} style={[styles.statsRow, { height: rowHeight }]}>
-                    {COLUMNS.map((column) => (
-                      <Text
-                        key={column.key}
-                        maxFontSizeMultiplier={MAX_TABLE_SCALE}
-                        style={[typography.caption, styles.stat, { width: Math.round(column.width * scale) }]}
-                      >
-                        {column.label}
-                      </Text>
-                    ))}
-                  </View>
-                );
-              }
-              const stats = row.kind === 'player' ? row.player : row.totals;
-              if (row.kind === 'player' && row.player.didNotPlay) {
-                return (
-                  <View key={row.key} style={[styles.statsRow, styles.divider, { height: rowHeight }]}>
-                    <Text
-                      numberOfLines={1}
-                      maxFontSizeMultiplier={MAX_TABLE_SCALE}
-                      style={[typography.footnote, { paddingLeft: space.sm }]}
-                    >
-                      {row.player.note ? `DNP · ${row.player.note}` : 'DNP'}
-                    </Text>
-                  </View>
-                );
-              }
-              return (
-                <View key={row.key} style={[styles.statsRow, styles.divider, { height: rowHeight }]}>
-                  {COLUMNS.map((column) => (
-                    <Text
-                      key={column.key}
-                      maxFontSizeMultiplier={MAX_TABLE_SCALE}
-                      style={[
-                        typography.subhead,
-                        styles.stat,
-                        {
-                          width: Math.round(column.width * scale),
-                          color: column.strong || row.kind === 'totals' ? colors.text : colors.textSecondary,
-                          fontWeight: column.strong ? '700' : '400',
-                        },
-                      ]}
-                    >
-                      {stats[column.key]}
-                    </Text>
-                  ))}
-                </View>
-              );
-            })}
-          </View>
-        </ScrollView>
-      </View>
-      {team.stats.length > 0 ? (
-        <>
-          <SectionLabel>{`${team.name || team.abbr} team stats`}</SectionLabel>
-          <InfoRows lines={team.stats} />
-        </>
       ) : null}
     </View>
   );
 }
 
+function StatGrid({ row }: { row: BoxStats }) {
+  return (
+    <View style={styles.grid}>
+      {STAT_ROWS.map((line) => (
+        <View key={line[0].key} style={styles.line}>
+          {line.map(({ key, label }) => (
+            <View key={key} style={styles.cell}>
+              <Text style={typography.label}>{label}</Text>
+              <Text style={styles.value}>{row[key]}</Text>
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function BoxRow({ item, league }: { item: BoxItem; league: League }) {
+  if (item.kind === 'heading') {
+    return (
+      <Text accessibilityRole="header" style={[typography.label, styles.heading]}>
+        {item.key}
+      </Text>
+    );
+  }
+  if (item.kind === 'totals') {
+    return (
+      <View accessible accessibilityLabel={`Team totals, ${spokenStats(item.totals)}`} style={styles.row}>
+        <View style={styles.nameRow}>
+          <Text style={[styles.name, { fontWeight: '700', color: colors.foreground }]}>Team</Text>
+        </View>
+        <StatGrid row={item.totals} />
+      </View>
+    );
+  }
+  const { player } = item;
+  return (
+    <RowLink
+      href={playerHref({ league, id: player.id })}
+      testID={`box-player-${player.id}`}
+      accessibilityLabel={playerLabel(player)}
+      style={styles.row}
+    >
+      <View style={styles.nameRow}>
+        <View style={[styles.dot, player.onCourt && { backgroundColor: colors.live }]} />
+        <Text style={[styles.name, player.didNotPlay && { color: colors.textTertiary }]}>{player.name}</Text>
+        <Text style={styles.position}>{player.position}</Text>
+      </View>
+      {player.didNotPlay ? (
+        <Text style={typography.footnote}>{player.note || 'Did not play'}</Text>
+      ) : (
+        <StatGrid row={player} />
+      )}
+    </RowLink>
+  );
+}
+
 const styles = StyleSheet.create({
-  toggle: {
+  header: { paddingHorizontal: layout.screenPadding, gap: space.xl },
+  heading: { paddingHorizontal: layout.screenPadding, paddingTop: space.xl },
+  row: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 0,
+    paddingHorizontal: 0,
     marginHorizontal: layout.screenPadding,
-    marginTop: space.lg,
-    marginBottom: space.sm,
+    marginTop: space.md,
+    paddingBottom: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
   },
-  table: {
-    flexDirection: 'row',
-  },
-  cell: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  nameCell: {
-    gap: space.xs,
-    paddingLeft: layout.screenPadding,
-    paddingRight: space.sm,
-  },
-  divider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.hairline,
-  },
-  name: {
-    flexShrink: 1,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  onCourt: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.accent,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  stat: {
-    textAlign: 'right',
-    fontVariant: ['tabular-nums'],
-  },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
+  name: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
+  position: { fontSize: 12, color: colors.textTertiary },
+  dot: { width: 5, height: 5, borderRadius: 2.5 },
+  grid: { gap: space.sm },
+  line: { flexDirection: 'row', gap: space.sm },
+  cell: { flex: 1, gap: space.xxs },
+  value: { fontSize: 13, fontWeight: '500', color: colors.textSecondary, fontVariant: ['tabular-nums'] },
 });

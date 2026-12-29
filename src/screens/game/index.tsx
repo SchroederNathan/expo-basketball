@@ -20,12 +20,11 @@ import { parseGameParams } from '@/navigation/hrefs';
 import { DetailOptions, useDetailParams } from '@/navigation/split';
 import { useCalendar } from '@/state/calendar';
 import { colors, layout, space, typography } from '@/theme';
-import { BoxScore } from './box-score';
+import { BoxHeader, BoxRow, boxRows, type BoxItem } from './box-score';
 import { GameCurtain } from './curtain';
 import { FlowChart } from './flow-chart';
 import { GameStandings } from './game-standings';
 import { GameHero } from './hero';
-import { GameLeaders } from './leaders';
 import { Linescore } from './linescore';
 import { PeriodChips, PlayRow } from './plays';
 
@@ -38,7 +37,7 @@ const SECTIONS: readonly { readonly key: Section; readonly label: string }[] = [
 ];
 
 type ListItem =
-  | { readonly kind: 'box'; readonly key: string }
+  | BoxItem
   | { readonly kind: 'standings'; readonly key: string }
   | { readonly kind: 'play'; readonly key: string; readonly play: Play };
 
@@ -75,6 +74,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
 
   const data = detail.state.kind === 'ready' ? detail.state.data : null;
   const game = data?.game ?? seed;
+  const boxTeam = data?.box[boxSide] ?? data?.box[0];
   const plays = usePlays({
     ref: gameRef,
     enabled: section === 'plays' && data !== null,
@@ -88,7 +88,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
 
   let items: ListItem[] = [];
   if (data !== null) {
-    if (section === 'box') items = [{ kind: 'box', key: 'box' }];
+    if (section === 'box') items = boxRows(boxTeam);
     if (section === 'standings') items = [{ kind: 'standings', key: 'standings' }];
     if (section === 'plays' && feed !== null) {
       items = playsInPeriod(feed.plays, period).map((play) => ({ kind: 'play', key: play.id, play }));
@@ -129,10 +129,10 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
         keyExtractor={(item) => item.key}
         renderItem={({ item }) => {
           switch (item.kind) {
-            case 'box':
-              return data ? (
-                <BoxScore league={gameRef.league} box={data.box} side={boxSide} onSideChange={setBoxSide} />
-              ) : null;
+            case 'heading':
+            case 'player':
+            case 'totals':
+              return <BoxRow league={gameRef.league} item={item} />;
             case 'standings':
               return data ? (
                 <GameStandings
@@ -178,7 +178,9 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
                   testID="segments"
                   style={styles.sections}
                 />
-                {section === 'box' ? <GameLeaders league={gameRef.league} leaders={detail.state.data.leaders} /> : null}
+                {section === 'box' ? (
+                  <BoxHeader detail={detail.state.data} team={boxTeam} onSelect={setBoxSide} />
+                ) : null}
                 {section === 'plays' && plays.state.kind === 'ready' && plays.state.refreshError ? (
                   <RefreshError error={plays.state.refreshError} onRetry={plays.retry} />
                 ) : null}
@@ -209,7 +211,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
         ListFooterComponent={
           section === 'box' && data && data.info.length > 0 ? (
             <View style={styles.footer}>
-              <Text accessibilityRole="header" style={typography.label}>Game info</Text>
+              <Text accessibilityRole="header" style={[typography.label, { paddingBottom: space.sm }]}>Game info</Text>
               <InfoRows lines={data.info} />
             </View>
           ) : undefined
@@ -242,6 +244,5 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: layout.screenPadding,
     paddingTop: space.xl,
-    gap: space.sm,
   },
 });
