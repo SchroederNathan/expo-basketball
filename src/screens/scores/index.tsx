@@ -53,6 +53,7 @@ export function ScoresScreen() {
 
   const listRef = useRef<FlatList<Ymd>>(null);
   const pageIndex = useRef(selectedIndex);
+  const dragging = useRef(false);
   const position = useSharedValue(selectedIndex);
   const followPage = useAnimatedScrollHandler((event) => {
     position.set(event.contentOffset.x / width);
@@ -76,18 +77,19 @@ export function ScoresScreen() {
 
   // A longer jump skips the pages between, so their scoreboards never load.
   useEffect(() => {
+    if (!focused) return;
     const distance = Math.abs(pageIndex.current - selectedIndex);
     if (distance === 0 || reducedMotion || distance > 1) position.set(selectedIndex);
-    if (distance === 0) return;
     pageIndex.current = selectedIndex;
     listRef.current?.scrollToIndex({ index: selectedIndex, animated: distance === 1 && !reducedMotion });
-  }, [selectedIndex, reducedMotion, position]);
+  }, [focused, width, selectedIndex, reducedMotion, position]);
 
   useEffect(
     () => () => {
+      dragging.current = false;
       if (settleTimer.current !== null) clearTimeout(settleTimer.current);
     },
-    [],
+    [focused, league, anchor, width],
   );
 
   // Today has no date parameter, so the screen follows the calendar past midnight.
@@ -102,6 +104,7 @@ export function ScoresScreen() {
   };
 
   const settleAt = (offsetX: number) => {
+    if (!focused) return;
     const index = Math.round(offsetX / width);
     const date = dates[index];
     if (date === undefined) return;
@@ -109,7 +112,11 @@ export function ScoresScreen() {
     if (date !== selected) selectDate(date);
   };
 
+  // iOS can emit a final scroll event at offset zero when the old pager is
+  // detached during rotation. Only a user swipe should change the route.
   const onMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!dragging.current) return;
+    dragging.current = false;
     settleAt(event.nativeEvent.contentOffset.x);
   };
 
@@ -161,6 +168,7 @@ export function ScoresScreen() {
         initialNumToRender={1}
         maxToRenderPerBatch={1}
         windowSize={5}
+        onScrollBeginDrag={() => { dragging.current = true; }}
         onMomentumScrollEnd={onMomentumScrollEnd}
         onScroll={Platform.OS === 'web' ? onWebScroll : followPage}
         scrollEventThrottle={Platform.OS === 'web' ? 64 : 16}
