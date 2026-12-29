@@ -70,7 +70,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
   const [section, setSection] = useState<Section>('box');
   const [periodChoice, setPeriodChoice] = useState<PeriodChoice>({ kind: 'latest' });
   const [boxSide, setBoxSide] = useState(0);
-  const [standingsIndex, setStandingsIndex] = useState(0);
+  const [standingsGroup, setStandingsGroup] = useState<string | null>(null);
 
   const data = detail.state.kind === 'ready' ? detail.state.data : null;
   const game = data?.game ?? seed;
@@ -83,7 +83,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
   });
 
   const feed = plays.state.kind === 'ready' ? plays.state.data : null;
-  const chips = feed?.periods ?? data?.periods ?? [];
+  const chips = feed?.periods ?? [];
   const period = resolvePeriod(chips, periodChoice);
 
   let items: ListItem[] = [];
@@ -139,8 +139,8 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
                   league={gameRef.league}
                   season={data.standings.season}
                   groups={data.standings.groups}
-                  selected={standingsIndex}
-                  onSelect={setStandingsIndex}
+                  selected={standingsGroup}
+                  onSelect={setStandingsGroup}
                 />
               ) : null;
             case 'play':
@@ -184,7 +184,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
                 {section === 'plays' && plays.state.kind === 'ready' && plays.state.refreshError ? (
                   <RefreshError error={plays.state.refreshError} onRetry={plays.retry} />
                 ) : null}
-                {section === 'plays' && chips.length > 1 ? (
+                {section === 'plays' && chips.length > 0 ? (
                   <PeriodChips
                     chips={chips}
                     selected={period}
@@ -202,7 +202,9 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
         ListEmptyComponent={
           section === 'plays' && data !== null ? (
             plays.state.kind === 'ready' ? (
-              <Notice title="No plays yet" message="Plays appear here once the game starts." />
+              <View testID="plays-empty" style={{ paddingHorizontal: layout.screenPadding }}>
+                <Notice title="No plays yet." />
+              </View>
             ) : (
               <QueryFallback state={plays.state} subject="Plays" onRetry={plays.retry} />
             )

@@ -1,49 +1,45 @@
-import SegmentedControl from '@expo/ui/community/segmented-control';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { StandingGroup } from '@/api/schemas';
 import { Notice } from '@/components/notice';
 import { StandingsTable } from '@/components/standings-table';
 import type { League } from '@/domain/league';
-import { groupLabel } from '@/domain/standings';
-import { layout, space } from '@/theme';
+import { layout, space, typography } from '@/theme';
+import { GameFilter, GameFilters } from './game-filters';
 
 type GameStandingsProps = {
   league: League;
   season: string;
   groups: readonly StandingGroup[];
-  selected: number;
-  onSelect: (index: number) => void;
+  selected: string | null;
+  onSelect: (id: string) => void;
 };
 
-const MAX_SEGMENTS = 4;
-
 export function GameStandings({ league, season, groups, selected, onSelect }: GameStandingsProps) {
-  const index = Math.min(selected, groups.length - 1);
-  const group = groups[index];
-  if (group === undefined) {
-    return <Notice title="Standings aren’t available for this game." />;
+  const group = groups.find((item) => item.id === selected) ?? groups[0];
+  if (!group) {
+    return (
+      <View testID="game-standings-empty" style={{ paddingHorizontal: layout.screenPadding }}>
+        <Notice title="Standings aren’t available." />
+      </View>
+    );
   }
-  const segmented = groups.length > 1 && groups.length <= MAX_SEGMENTS;
-  const shown = segmented || groups.length === 1 ? [group] : groups;
   return (
-    <View>
-      {segmented ? (
-        <SegmentedControl
-          values={groups.map(groupLabel)}
-          selectedIndex={index}
-          onChange={(event) => onSelect(event.nativeEvent.selectedSegmentIndex)}
-          accessibilityLabel="Standings group"
-          style={{ marginHorizontal: layout.screenPadding, marginTop: space.lg }}
-        />
-      ) : null}
-      <StandingsTable
-        league={league}
-        sections={shown.map((entry) => ({
-          key: entry.id,
-          title: [groupLabel(entry), season].filter(Boolean).join(' · '),
-          rows: entry.rows,
-        }))}
-      />
+    <View style={{ gap: space.lg }}>
+      <View style={{ paddingHorizontal: layout.screenPadding }}>
+        <GameFilters>
+          {groups.map((item) => (
+            <GameFilter
+              key={item.id}
+              label={item.name || item.fullName}
+              selected={group.id === item.id}
+              onPress={() => onSelect(item.id)}
+              testID={`group-${item.id}`}
+            />
+          ))}
+          {season ? <Text style={[typography.caption, { paddingHorizontal: space.xs }]}>{season}</Text> : null}
+        </GameFilters>
+      </View>
+      <StandingsTable league={league} sections={[{ key: group.id, title: '', rows: group.rows }]} />
     </View>
   );
 }
