@@ -1,11 +1,11 @@
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl } from 'react-native';
 import { useScoreboard } from '@/api/queries';
 import { Notice } from '@/components/notice';
 import { QueryFallback } from '@/components/query-fallback';
 import { RefreshError } from '@/components/refresh-error';
 import { longDateLabel, type IanaZone, type Ymd } from '@/domain/dates';
 import type { League } from '@/domain/league';
-import { colors, layout } from '@/theme';
+import { colors, space } from '@/theme';
 import { ScoreRow } from './score-row';
 
 type DayPageProps = {
@@ -16,10 +16,6 @@ type DayPageProps = {
   width: number;
 };
 
-function Separator() {
-  return <View style={styles.separator} />;
-}
-
 // One day of games. Neighbor pages mount beside the visible one, so their
 // requests run as prefetches. Only the visible page polls.
 export function DayPage({ league, date, zone, visible, width }: DayPageProps) {
@@ -27,12 +23,15 @@ export function DayPage({ league, date, zone, visible, width }: DayPageProps) {
   const { state } = scoreboard;
   return (
     <FlatList
+      testID={`games-${date}`}
+      accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
       style={{ width }}
+      contentContainerStyle={{ paddingBottom: space.sm }}
       contentInsetAdjustmentBehavior="automatic"
       data={state.kind === 'ready' ? state.data.games : []}
       keyExtractor={(game) => game.id}
       renderItem={({ item }) => <ScoreRow game={item} />}
-      ItemSeparatorComponent={Separator}
       ListHeaderComponent={
         state.kind === 'ready' && state.refreshError ? (
           <RefreshError error={state.refreshError} onRetry={scoreboard.retry} />
@@ -40,7 +39,7 @@ export function DayPage({ league, date, zone, visible, width }: DayPageProps) {
       }
       ListEmptyComponent={
         state.kind === 'ready' ? (
-          <Notice title={`No games on ${longDateLabel(date)}`} message="Swipe or pick another day." />
+          <Notice title={`No games on ${state.data.dateLabel || longDateLabel(date)}.`} />
         ) : (
           <QueryFallback state={state} subject="Scores" onRetry={scoreboard.retry} />
         )
@@ -55,11 +54,3 @@ export function DayPage({ league, date, zone, visible, width }: DayPageProps) {
     />
   );
 }
-
-const styles = StyleSheet.create({
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    marginHorizontal: layout.screenPadding,
-    backgroundColor: colors.hairline,
-  },
-});
