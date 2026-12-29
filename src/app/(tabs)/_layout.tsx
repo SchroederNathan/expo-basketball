@@ -1,14 +1,29 @@
 import { usePathname } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
+import { useState } from 'react';
 import { useWindowDimensions } from 'react-native';
-import { SPLIT_MIN_WIDTH } from '@/navigation/split';
+import { paneLayout } from '@/navigation/pane-layout';
+import { NativePaneLayoutContext } from '@/navigation/split';
 import { colors } from '@/theme';
+import { WindowRegionsView, type WindowRegions } from '../../../modules/window-regions/src/WindowRegionsView';
 
 export default function TabsLayout() {
-  const { width } = useWindowDimensions();
+  const [regions, setRegions] = useState<WindowRegions | null>(null);
+  const window = useWindowDimensions();
+  const measured = regions ? paneLayout(regions) : null;
+  const panes = measured ?? paneLayout(window);
   const detail = /^\/(game|team|player)\//.test(usePathname());
   return (
-    <NativeTabs tintColor={colors.accent} hidden={detail && width < SPLIT_MIN_WIDTH}>
+    <NativePaneLayoutContext value={measured}>
+      <BasketballTabs hidden={detail && panes.kind === 'single'} />
+      <WindowRegionsView onChange={setRegions} />
+    </NativePaneLayoutContext>
+  );
+}
+
+function BasketballTabs({ hidden }: { hidden: boolean }) {
+  return (
+    <NativeTabs tintColor={colors.accent} hidden={hidden}>
       <NativeTabs.Trigger name="(scores)" disableAutomaticContentInsets={process.env.EXPO_OS === 'ios'}>
         <NativeTabs.Trigger.Icon sf={{ default: 'basketball', selected: 'basketball.fill' }} md="sports_basketball" />
         <NativeTabs.Trigger.Label>Scores</NativeTabs.Trigger.Label>

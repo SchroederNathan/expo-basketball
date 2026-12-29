@@ -1,15 +1,10 @@
 import { Stack, useLocalSearchParams, type NativeStackNavigationOptions } from 'expo-router';
 import { createContext, use, useLayoutEffect, useSyncExternalStore } from 'react';
+import type { PaneLayout } from './pane-layout';
 import type { DetailEntry, RouteParams } from './hrefs';
 
-// Wide windows (an unfolded iPhone Duo, an iPad, a phone in landscape) show
-// the tab's list beside the selected game, team, or player. The width is read
-// live, so folding or unfolding switches the layout without a reload.
-export const SPLIT_MIN_WIDTH = 760;
-
-export function listPaneWidth(windowWidth: number): number {
-  return Math.round(Math.min(540, Math.max(300, windowWidth * 0.42)));
-}
+// One measurement keeps the tab bar and every retained tab in the same layout.
+export const NativePaneLayoutContext = createContext<PaneLayout | null>(null);
 
 // Row links inside a split layout open their entry in the detail pane instead
 // of pushing. The list pane replaces the selection; the detail pane pushes

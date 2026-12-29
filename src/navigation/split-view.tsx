@@ -1,7 +1,7 @@
 import { useGlobalSearchParams, useIsFocused, usePathname, useRouter } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GameScreen } from '@/screens/game';
@@ -10,12 +10,12 @@ import { TeamScreen } from '@/screens/team';
 import { usePreferredLeague } from '@/state/preferences';
 import { colors, layout, space, typography } from '@/theme';
 import { detailEntryFromPath, detailHref, detailKey, detailParams, type DetailEntry } from './hrefs';
+import { paneLayout } from './pane-layout';
 import {
   DetailPaneContext,
-  SPLIT_MIN_WIDTH,
   SplitLinksContext,
+  NativePaneLayoutContext,
   createPaneHeaderStore,
-  listPaneWidth,
   usePaneHeaderOptions,
   type PaneHeaderStore,
   type SplitLinks,
@@ -24,13 +24,12 @@ import {
 const PANE_HEADER_HEIGHT = 44;
 const IOS_RESIZE_SETTLE_MS = 500;
 
-// Wraps one tab's stack. Narrow windows render the stack alone, exactly as on
-// a phone. Wide windows keep the stack (the list) in a left column and show
-// the selected entry in a detail pane on the right. The stack stays mounted
-// in the same place in the tree, so folding and unfolding keeps its state.
+// The list stack stays mounted as its detail moves beside or below it.
 export function SplitView({ children }: { children: ReactNode }) {
-  const { width } = useWindowDimensions();
-  const split = width >= SPLIT_MIN_WIDTH;
+  const window = useWindowDimensions();
+  const measured = use(NativePaneLayoutContext);
+  const panes = measured ?? paneLayout(window);
+  const split = panes.kind !== 'single';
   const [history, setHistory] = useState<readonly DetailEntry[]>([]);
   const focused = useIsFocused();
   const pathname = usePathname();
@@ -78,14 +77,13 @@ export function SplitView({ children }: { children: ReactNode }) {
       for (const entry of history) router.push(detailHref(entry));
       setHistory([]);
     };
-    if (Platform.OS !== 'ios') return restoreStack();
+    if (Platform.OS !== 'ios' || measured) return restoreStack();
 
-    // When the Duo closes, UIKit is still laying out the vertical tab bar
-    // after the new window size arrives. Pushing a screen during that layout
-    // can mutate the controller list while UIKit iterates it.
+    // Earlier clients report the new dimensions before UIKit finishes
+    // updating the tab bar. Keep the pane in place through that transition.
     const timer = setTimeout(restoreStack, IOS_RESIZE_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [split, focused, history, router]);
+  }, [split, focused, history, router, measured]);
 
   const top = history.at(-1);
   const listLinks = useMemo<SplitLinks>(
@@ -108,13 +106,18 @@ export function SplitView({ children }: { children: ReactNode }) {
     [],
   );
 
+  const rows = panes.kind === 'rows';
+  const listStyle = !split ? styles.fill : rows
+    ? { height: panes.size, marginBottom: panes.gap }
+    : { width: panes.size, marginRight: panes.gap };
+  const detailStyle = !split ? styles.collapsingPane : rows ? styles.fill : styles.detailPane;
   return (
-    <View style={styles.row}>
-      <View style={split ? { width: listPaneWidth(width) } : styles.fill}>
+    <View style={[styles.row, rows && { flexDirection: 'column' }]}>
+      <View style={listStyle}>
         <SplitLinksContext value={split ? listLinks : null}>{children}</SplitLinksContext>
       </View>
       {split || (Platform.OS === 'ios' && top) ? (
-        <View style={split ? styles.detailPane : styles.collapsingPane}>
+        <View style={detailStyle}>
           <SplitLinksContext value={paneLinks}>
             {top ? (
               <PaneEntry
@@ -132,9 +135,16 @@ export function SplitView({ children }: { children: ReactNode }) {
   );
 }
 
+// A lower pane starts below the crease. Only side-by-side panes reach the top edge.
+function usePaneInsets() {
+  const insets = useSafeAreaInsets();
+  const rows = use(NativePaneLayoutContext)?.kind === 'rows';
+  return { top: rows ? 0 : insets.top, left: rows ? insets.left : 0, right: insets.right };
+}
+
 function PaneEntry({ entry, onBack }: { entry: DetailEntry; onBack: (() => void) | null }) {
   const [header] = useState(createPaneHeaderStore);
-  const insets = useSafeAreaInsets();
+  const insets = usePaneInsets();
   const pane = useMemo(() => ({ params: detailParams(entry), header }), [entry, header]);
   return (
     <>
@@ -160,7 +170,7 @@ function DetailScreen({ entry }: { entry: DetailEntry }) {
 }
 
 function PaneHeader({ store, onBack }: { store: PaneHeaderStore; onBack: (() => void) | null }) {
-  const insets = useSafeAreaInsets();
+  const insets = usePaneInsets();
   const { headerRight } = usePaneHeaderOptions(store);
   if (!onBack && !headerRight) return null;
   return (
@@ -168,7 +178,12 @@ function PaneHeader({ store, onBack }: { store: PaneHeaderStore; onBack: (() => 
       pointerEvents="box-none"
       style={[
         styles.header,
-        { paddingTop: insets.top, paddingRight: space.sm + insets.right, height: insets.top + PANE_HEADER_HEIGHT },
+        {
+          paddingTop: insets.top,
+          paddingLeft: space.sm + insets.left,
+          paddingRight: space.sm + insets.right,
+          height: insets.top + PANE_HEADER_HEIGHT,
+        },
       ]}
     >
       <View pointerEvents="box-none">
@@ -197,7 +212,7 @@ function PaneHeader({ store, onBack }: { store: PaneHeaderStore; onBack: (() => 
 }
 
 function EmptyPane() {
-  const insets = useSafeAreaInsets();
+  const insets = usePaneInsets();
   return (
     <View style={[styles.empty, { paddingTop: insets.top }]}>
       <SymbolView name={{ ios: 'basketball', android: 'sports_basketball', web: 'sports_basketball' }}
@@ -239,7 +254,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: space.sm,
   },
   back: {
     width: layout.minTouch,

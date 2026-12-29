@@ -1,7 +1,7 @@
 import { Tabs, usePathname } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useWindowDimensions } from 'react-native';
-import { SPLIT_MIN_WIDTH } from '@/navigation/split';
+import { SPLIT_MIN_WIDTH } from '@/navigation/pane-layout';
 import { colors } from '@/theme';
 
 const tabs = [
