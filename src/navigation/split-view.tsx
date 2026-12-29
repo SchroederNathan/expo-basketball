@@ -2,7 +2,7 @@ import { useGlobalSearchParams, useIsFocused, usePathname, useRouter } from 'exp
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GameScreen } from '@/screens/game';
 import { PlayerScreen } from '@/screens/player';
@@ -49,7 +49,6 @@ export function SplitView({ children }: { children: ReactNode }) {
       setHistory([]);
     }
   }, [focused, pathname, params.date, league]);
-  const insets = useSafeAreaInsets();
 
   // Move the open detail between the stack and the pane when the width
   // crosses the breakpoint: a detail pushed while narrow (or by a deep link)
@@ -96,15 +95,9 @@ export function SplitView({ children }: { children: ReactNode }) {
     [],
   );
 
-  // On iOS the native stack takes the window's trailing inset (the Duo's side
-  // rail, a landscape notch) even in the left column. The column reaches that
-  // far under the detail pane, so its visible part keeps the full list width.
-  const overlap = split && Platform.OS === 'ios' ? insets.right : 0;
   return (
     <View style={styles.row}>
-      <View
-        style={split ? { width: listPaneWidth(width) + overlap, marginRight: -overlap } : styles.fill}
-      >
+      <View style={split ? { width: listPaneWidth(width) } : styles.fill}>
         <SplitLinksContext value={split ? listLinks : null}>{children}</SplitLinksContext>
       </View>
       {split ? (

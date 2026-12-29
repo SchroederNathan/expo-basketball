@@ -1,12 +1,18 @@
-import type { PropsWithChildren } from 'react';
+import { use, type PropsWithChildren } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DetailPaneContext, useSplitLinks } from '@/navigation/split';
 import { colors } from '@/theme';
 
-// Native headers and scroll views handle vertical insets. The Duo's side
-// rail also needs to constrain the content's layout width.
+// Only the outside edge of each pane touches a notch or side rail. Native
+// headers and scroll views handle the vertical insets.
 export function Screen({ children }: PropsWithChildren) {
+  const split = useSplitLinks();
+  const detail = use(DetailPaneContext);
   return (
-    <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView
+      edges={split ? [detail ? 'right' : 'left'] : ['left', 'right']}
+      style={{ flex: 1, backgroundColor: colors.background }}
+    >
       {children}
     </SafeAreaView>
   );
