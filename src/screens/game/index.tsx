@@ -1,6 +1,6 @@
 import SegmentedControl from '@expo/ui/community/segmented-control';
 import { useIsFocused } from 'expo-router';
-import { use, useState } from 'react';
+import { use } from 'react';
 import { Platform, RefreshControl, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { usePlays, useGame, useSeedGame } from '@/api/queries';
@@ -14,7 +14,7 @@ import { QueryFallback } from '@/components/query-fallback';
 import { RefreshError } from '@/components/refresh-error';
 import { gameTitle, gameWebUrl } from '@/domain/game';
 import type { GameRef } from '@/domain/ids';
-import { playsInPeriod, resolvePeriod, type PeriodChoice } from '@/domain/plays';
+import { playsInPeriod, resolvePeriod } from '@/domain/plays';
 import { useDetailInsets } from '@/navigation/detail-insets';
 import { parseGameParams } from '@/navigation/hrefs';
 import { DetailOptions, NativePaneLayoutContext, useDetailParams } from '@/navigation/split';
@@ -27,8 +27,7 @@ import { GameStandings } from './game-standings';
 import { GameHero } from './hero';
 import { Linescore } from './linescore';
 import { PeriodChips, PlayRow } from './plays';
-
-type Section = 'box' | 'plays' | 'standings';
+import { useGameSelection, type Section } from './selection';
 
 const SECTIONS: readonly { readonly key: Section; readonly label: string }[] = [
   { key: 'box', label: 'Box Score' },
@@ -69,10 +68,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
   });
   const seed = useSeedGame(gameRef);
   const detail = useGame({ ref: gameRef, zone });
-  const [section, setSection] = useState<Section>('box');
-  const [periodChoice, setPeriodChoice] = useState<PeriodChoice>({ kind: 'latest' });
-  const [boxSide, setBoxSide] = useState(0);
-  const [standingsGroup, setStandingsGroup] = useState<string | null>(null);
+  const { section, periodChoice, boxSide, standingsGroup, update } = useGameSelection(gameRef, split, focused);
 
   const data = detail.state.kind === 'ready' ? detail.state.data : null;
   const game = data?.game ?? seed;
@@ -152,7 +148,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
                   season={data.standings.season}
                   groups={data.standings.groups}
                   selected={standingsGroup}
-                  onSelect={setStandingsGroup}
+                  onSelect={(standingsGroup) => update({ standingsGroup })}
                 />
               ) : null;
             case 'play':
@@ -184,14 +180,14 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
                   selectedIndex={SECTIONS.findIndex((entry) => entry.key === section)}
                   onChange={(event) => {
                     const next = SECTIONS[event.nativeEvent.selectedSegmentIndex];
-                    if (next) setSection(next.key);
+                    if (next) update({ section: next.key });
                   }}
                   accessibilityLabel="Game sections"
                   testID="segments"
                   style={[styles.sections, stacked && { marginTop: space.md }]}
                 />
                 {section === 'box' ? (
-                  <BoxHeader detail={detail.state.data} team={boxTeam} onSelect={setBoxSide} />
+                  <BoxHeader detail={detail.state.data} team={boxTeam} onSelect={(boxSide) => update({ boxSide })} />
                 ) : null}
                 {section === 'plays' && plays.state.kind === 'ready' && plays.state.refreshError ? (
                   <RefreshError error={plays.state.refreshError} onRetry={plays.retry} />
@@ -201,7 +197,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
                     chips={chips}
                     selected={period}
                     onSelect={(next) =>
-                      setPeriodChoice(next === null ? { kind: 'all' } : { kind: 'period', period: next })
+                      update({ periodChoice: next === null ? { kind: 'all' } : { kind: 'period', period: next } })
                     }
                   />
                 ) : null}
