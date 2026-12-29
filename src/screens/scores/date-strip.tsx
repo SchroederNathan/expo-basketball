@@ -1,102 +1,113 @@
-import { useLayoutEffect, useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, type ScrollViewInstance } from 'react-native';
-import { dayCells, longDateLabel, type Ymd } from '@/domain/dates';
-import { colors, space } from '@/theme';
-
-// Seven cells fill the width; the rest of the range is reached by scrolling.
-const VISIBLE_CELLS = 7;
-const STRIP_RADIUS = 30;
+import { useLayoutEffect } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  scrollTo,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedStyle,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { longDateLabel, weekdayLabel, type Ymd } from '@/domain/dates';
+import { useReducedMotion } from '@/state/reduced-motion';
+import { colors } from '@/theme';
 
 type DateStripProps = {
-  selected: Ymd;
+  dates: readonly Ymd[];
+  selectedIndex: number;
+  position: SharedValue<number>;
   today: Ymd;
+  width: number;
   onSelect: (date: Ymd) => void;
+  onCalendar?: () => void;
 };
 
-// Built from the calendar alone, so it works before any score has loaded.
-export function DateStrip({ selected, today, onSelect }: DateStripProps) {
-  const { width } = useWindowDimensions();
-  const cellWidth = (width - space.xs * 2) / VISIBLE_CELLS;
-  // The cells are rebuilt around the selected day, so its centred offset is constant.
-  const centredOffset = (STRIP_RADIUS - Math.floor(VISIBLE_CELLS / 2)) * cellWidth;
-  const scrollRef = useRef<ScrollViewInstance>(null);
+function DateFace({ date, today, index, position, reduced }: {
+  date: Ymd;
+  today: Ymd;
+  index: number;
+  position: SharedValue<number>;
+  reduced: boolean;
+}) {
+  const face = useAnimatedStyle(() => {
+    const distance = Math.abs(position.get() - index);
+    return {
+      opacity: interpolate(distance, [0, 1, 2], [1, 0.5, 0.3], Extrapolation.CLAMP),
+      transform: [{ scale: reduced ? 1 : interpolate(distance, [0, 1, 2], [1, 0.82, 0.68], Extrapolation.CLAMP) }],
+    };
+  });
+  return (
+    <Animated.View style={[styles.face, face]}>
+      <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={styles.weekday}>
+        {date === today ? 'TODAY' : weekdayLabel(date)}
+      </Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={styles.day}>
+        {Number(date.slice(6))}
+      </Text>
+    </Animated.View>
+  );
+}
+
+// Follow the scoreboard on the UI thread. Scrolling the strip itself only
+// browses dates, so the selected game day stays put until the user taps.
+export function DateStrip({ dates, selectedIndex, position, today, width, onSelect, onCalendar }: DateStripProps) {
+  const reduced = useReducedMotion();
+  const strip = useAnimatedRef<Animated.ScrollView>();
+  const viewport = Math.min(250, Math.max(120, width - 136));
+  const slot = viewport / (viewport >= 175 ? 5 : 3);
 
   useLayoutEffect(() => {
-    scrollRef.current?.scrollTo({ x: centredOffset, animated: false });
-  }, [selected, centredOffset]);
+    strip.current?.scrollTo({ x: selectedIndex * slot, animated: false });
+  }, [selectedIndex, slot, strip]);
+
+  useAnimatedReaction(
+    () => position.get(),
+    (page) => scrollTo(strip, page * slot, 0, false),
+    [slot],
+  );
 
   return (
-    <ScrollView
-      ref={scrollRef}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentOffset={{ x: centredOffset, y: 0 }}
-      style={styles.strip}
-      contentContainerStyle={styles.content}
-    >
-      {dayCells(selected, today, STRIP_RADIUS).map((cell) => {
-        const isSelected = cell.date === selected;
-        return (
+    <View testID="score-dates" style={{ width: viewport, height: 44 }}>
+      <Animated.ScrollView
+        testID="date-strip"
+        ref={strip}
+        horizontal
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ paddingHorizontal: (viewport - slot) / 2 }}
+        contentOffset={{ x: selectedIndex * slot, y: 0 }}
+        decelerationRate="fast"
+        showsHorizontalScrollIndicator={false}
+        scrollsToTop={false}
+      >
+        {dates.map((date, index) => (
           <Pressable
-            key={cell.date}
-            onPress={() => onSelect(cell.date)}
+            key={date}
+            testID={`day-${date}`}
+            onPress={() => {
+              if (index === selectedIndex) {
+                strip.current?.scrollTo({ x: index * slot, animated: !reduced });
+              } else {
+                onSelect(date);
+              }
+            }}
+            onLongPress={onCalendar}
             accessibilityRole="button"
-            accessibilityState={{ selected: isSelected }}
-            accessibilityLabel={`${cell.isToday ? 'Today, ' : ''}${longDateLabel(cell.date)}`}
-            style={({ pressed }) => [styles.cell, { width: cellWidth }, pressed ? { opacity: 0.6 } : null]}
+            accessibilityState={{ selected: index === selectedIndex }}
+            accessibilityLabel={`${date === today ? 'Today, ' : ''}${longDateLabel(date)}`}
+            accessibilityHint={onCalendar ? 'Long press to open the calendar' : undefined}
+            style={({ pressed }) => ({ width: slot, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
           >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[
-                styles.weekday,
-                { color: isSelected ? colors.text : cell.isToday ? colors.accent : colors.textMuted },
-              ]}
-            >
-              {cell.isToday ? 'TODAY' : cell.weekday}
-            </Text>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[
-                styles.day,
-                isSelected ? { color: colors.text, fontSize: 26 } : { color: colors.textMuted },
-              ]}
-            >
-              {cell.day}
-            </Text>
+            <DateFace date={date} today={today} index={index} position={position} reduced={reduced} />
           </Pressable>
-        );
-      })}
-    </ScrollView>
+        ))}
+      </Animated.ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  strip: {
-    flexGrow: 0,
-    backgroundColor: colors.background,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-  },
-  content: {
-    paddingHorizontal: space.xs,
-    paddingBottom: space.sm,
-  },
-  cell: {
-    minHeight: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.xxs,
-  },
-  weekday: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-  day: {
-    fontSize: 22,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
+  face: { alignItems: 'center' },
+  weekday: { color: colors.foreground, fontSize: 10, fontWeight: '600' },
+  day: { color: colors.foreground, fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });

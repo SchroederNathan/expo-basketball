@@ -3,16 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Platform,
-  Pressable,
-  StyleSheet,
-  Text,
   useWindowDimensions,
-  View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { Screen } from '@/components/screen';
-import { HeaderIconButton } from '@/components/header-icon-button';
 import { leagueHeaderOptions } from '@/components/league-picker';
 import { dayWindow, shortDateLabel, windowIndex, type Ymd } from '@/domain/dates';
 import type { League } from '@/domain/league';
@@ -20,7 +16,7 @@ import { parseScoresParams } from '@/navigation/hrefs';
 import { useCalendar } from '@/state/calendar';
 import { setPreferredLeague, usePreferredLeague } from '@/state/preferences';
 import { useReducedMotion } from '@/state/reduced-motion';
-import { colors, space, typography } from '@/theme';
+import { colors } from '@/theme';
 import { CALENDAR_AVAILABLE, DateSheet } from './date-sheet';
 import { DateStrip } from './date-strip';
 import { DayPage } from './day-page';
@@ -44,12 +40,16 @@ export function ScoresScreen() {
   const [calendarOpen, setCalendarOpen] = useState(false);
 
   const [anchor, setAnchor] = useState(selected);
-  if (windowIndex(anchor, selected, PAGER_RADIUS) === null) setAnchor(selected);
+  if (windowIndex(anchor, selected, PAGER_RADIUS - 2) === null) setAnchor(selected);
   const dates = dayWindow(anchor, PAGER_RADIUS);
   const selectedIndex = windowIndex(anchor, selected, PAGER_RADIUS) ?? PAGER_RADIUS;
 
   const listRef = useRef<FlatList<Ymd>>(null);
   const pageIndex = useRef(selectedIndex);
+  const position = useSharedValue(selectedIndex);
+  const followPage = useAnimatedScrollHandler((event) => {
+    position.set(event.contentOffset.x / width);
+  });
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // A link or a push can name a league. It becomes the browse league, so every
@@ -63,10 +63,11 @@ export function ScoresScreen() {
   // A longer jump skips the pages between, so their scoreboards never load.
   useEffect(() => {
     const distance = Math.abs(pageIndex.current - selectedIndex);
+    if (distance === 0 || reducedMotion || distance > 1) position.set(selectedIndex);
     if (distance === 0) return;
     pageIndex.current = selectedIndex;
     listRef.current?.scrollToIndex({ index: selectedIndex, animated: distance === 1 && !reducedMotion });
-  }, [selectedIndex, reducedMotion]);
+  }, [selectedIndex, reducedMotion, position]);
 
   useEffect(
     () => () => {
@@ -101,6 +102,7 @@ export function ScoresScreen() {
   // Web scroll views send no momentum events, so a short pause marks the settle.
   const onWebScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const offsetX = event.nativeEvent.contentOffset.x;
+    position.set(offsetX / width);
     if (settleTimer.current !== null) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => settleAt(offsetX), WEB_SETTLE_MS);
   };
@@ -114,40 +116,25 @@ export function ScoresScreen() {
           headerStyle: { backgroundColor: colors.background },
           headerShadowVisible: false,
           ...leagueHeaderOptions({ value: league, onChange: changeLeague }),
-          headerRight: () => (
-            <View style={styles.headerActions}>
-              {selected !== today ? (
-                <Pressable
-                  onPress={() => selectDate(today)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Go to today"
-                  hitSlop={6}
-                  style={({ pressed }) => [styles.todayButton, pressed ? { opacity: 0.5 } : null]}
-                >
-                  <Text style={[typography.callout, { color: colors.accent, fontWeight: '600' }]}>Today</Text>
-                </Pressable>
-              ) : null}
-              {CALENDAR_AVAILABLE ? (
-                <HeaderIconButton
-                  icon={{ ios: 'calendar', android: 'calendar_month' }}
-                  label="Choose a date"
-                  onPress={() => setCalendarOpen(true)}
-                />
-              ) : null}
-              <HeaderIconButton
-                icon={{ ios: 'bell', android: 'notifications' }}
-                label="Notification settings"
-                onPress={() => router.push('/notifications')}
-              />
-            </View>
+          headerTitle: () => (
+            <DateStrip
+              dates={dates}
+              selectedIndex={selectedIndex}
+              position={position}
+              today={today}
+              width={width}
+              onSelect={selectDate}
+              onCalendar={CALENDAR_AVAILABLE ? () => setCalendarOpen(true) : undefined}
+            />
           ),
         }}
       />
-      <DateStrip selected={selected} today={today} onSelect={selectDate} />
-      <FlatList
+      <Animated.FlatList
+        testID="score-pager"
+        accessibilityLabel="Daily scores"
         key={`${league}:${anchor}:${width}`}
         ref={listRef}
-        style={styles.pager}
+        style={{ flex: 1 }}
         onLayout={(event) => setPageWidth(event.nativeEvent.layout.width)}
         data={dates}
         keyExtractor={(date) => date}
@@ -159,10 +146,10 @@ export function ScoresScreen() {
         getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
         initialNumToRender={1}
         maxToRenderPerBatch={1}
-        windowSize={3}
+        windowSize={5}
         onMomentumScrollEnd={onMomentumScrollEnd}
-        onScroll={Platform.OS === 'web' ? onWebScroll : undefined}
-        scrollEventThrottle={Platform.OS === 'web' ? 64 : undefined}
+        onScroll={Platform.OS === 'web' ? onWebScroll : followPage}
+        scrollEventThrottle={Platform.OS === 'web' ? 64 : 16}
         renderItem={({ item }) => (
           <DayPage league={league} date={item} zone={zone} visible={item === selected} width={width} />
         )}
@@ -177,19 +164,3 @@ export function ScoresScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  pager: {
-    flex: 1,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-  },
-  todayButton: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: space.sm,
-  },
-});
