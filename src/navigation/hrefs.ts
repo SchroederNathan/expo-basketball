@@ -1,4 +1,5 @@
 import type { Href } from 'expo-router';
+import type { InitialState } from 'expo-router/react-navigation';
 import { parseYmd, type Ymd } from '@/domain/dates';
 import {
   isGameId,
@@ -110,6 +111,23 @@ function entryFrom(kind: string, params: RouteParams): DetailEntry | null {
 }
 
 const DETAIL_ROUTE = /^\/(game|team|player)\/\[(?:gameId|teamId|playerId)\]$/;
+
+// Capture the focused tab's back destinations before moving its stack into
+// the pane. A deep link can resolve before the router exposes the full stack.
+export function detailHistory(state: InitialState | undefined, current: DetailEntry): DetailEntry[] {
+  if (!state) return [current];
+  const index = state.index ?? state.routes.length - 1;
+  const child = state.routes[index]?.state;
+  if (child) return detailHistory(child, current);
+  const entries: DetailEntry[] = [];
+  for (const route of state.routes.slice(0, index + 1)) {
+    const kind = DETAIL_ROUTE.exec(`/${route.name}`)?.[1];
+    const entry = kind && entryFrom(kind, (route.params ?? {}) as RouteParams);
+    if (entry) entries.push(entry);
+  }
+  const top = entries.at(-1);
+  return top && detailKey(top) === detailKey(current) ? entries : [current];
+}
 
 export function detailEntryFromHref(href: Href): DetailEntry | null {
   if (typeof href !== 'object' || href === null || typeof href.pathname !== 'string') return null;

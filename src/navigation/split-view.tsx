@@ -1,4 +1,4 @@
-import { useGlobalSearchParams, useIsFocused, usePathname, useRouter } from 'expo-router';
+import { useGlobalSearchParams, useIsFocused, useNavigationContainerRef, usePathname, useRouter } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { SymbolView } from 'expo-symbols';
 import { use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -9,7 +9,7 @@ import { PlayerScreen } from '@/screens/player';
 import { TeamScreen } from '@/screens/team';
 import { usePreferredLeague } from '@/state/preferences';
 import { colors, layout, space, typography } from '@/theme';
-import { detailEntryFromPath, detailHref, detailKey, detailParams, type DetailEntry } from './hrefs';
+import { detailEntryFromPath, detailHistory, detailHref, detailKey, detailParams, type DetailEntry } from './hrefs';
 import { paneLayout } from './pane-layout';
 import {
   DetailPaneContext,
@@ -35,6 +35,7 @@ export function SplitView({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const params = useGlobalSearchParams();
   const router = useRouter();
+  const navigation = useNavigationContainerRef();
   const league = usePreferredLeague();
   const lastLeague = useRef(league);
   const initial = useRef(pathname === '/' && !params.date);
@@ -65,11 +66,12 @@ export function SplitView({ children }: { children: ReactNode }) {
         moved.current = null;
       } else if (moved.current !== pathname && router.canDismiss()) {
         moved.current = pathname;
+        const entries = detailHistory(navigation.current?.getRootState(), entry);
         router.dismissAll();
-        setHistory([entry]);
+        setHistory(entries);
       }
     }
-  }, [split, focused, pathname, params, router]);
+  }, [split, focused, pathname, params, router, navigation]);
 
   useEffect(() => {
     if (split || !focused || history.length === 0) return;
