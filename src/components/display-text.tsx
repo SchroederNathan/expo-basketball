@@ -9,7 +9,7 @@ export function DisplayFontProvider({ loaded, children }: { loaded: boolean; chi
 }
 
 type DisplayTextProps = TextProps & {
-  size: keyof typeof displaySizes;
+  size: keyof typeof displaySizes | number;
   tone?: 'primary' | 'muted';
 };
 
@@ -17,7 +17,7 @@ type DisplayTextProps = TextProps & {
 // failed to load, a heavy italic system face keeps the same emphasis.
 export function DisplayText({ size, tone = 'primary', style, ...props }: DisplayTextProps) {
   const loaded = use(DisplayFontContext);
-  const fontSize = displaySizes[size];
+  const fontSize = typeof size === 'number' ? size : displaySizes[size];
   return (
     <Text
       {...props}

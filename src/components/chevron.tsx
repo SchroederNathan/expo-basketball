@@ -5,9 +5,9 @@ export function Chevron() {
   return (
     <SymbolView
       name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-      size={14}
-      weight="semibold"
-      tintColor={colors.textMuted}
+      size={12}
+      weight="bold"
+      tintColor={colors.textTertiary}
       importantForAccessibility="no"
       accessibilityElementsHidden
     />
