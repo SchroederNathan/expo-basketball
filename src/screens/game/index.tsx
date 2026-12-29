@@ -1,6 +1,6 @@
 import SegmentedControl from '@expo/ui/community/segmented-control';
 import { useIsFocused } from 'expo-router';
-import { useState } from 'react';
+import { use, useState } from 'react';
 import { Platform, RefreshControl, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { usePlays, useGame, useSeedGame } from '@/api/queries';
@@ -17,7 +17,7 @@ import type { GameRef } from '@/domain/ids';
 import { playsInPeriod, resolvePeriod, type PeriodChoice } from '@/domain/plays';
 import { useDetailInsets } from '@/navigation/detail-insets';
 import { parseGameParams } from '@/navigation/hrefs';
-import { DetailOptions, useDetailParams } from '@/navigation/split';
+import { DetailOptions, NativePaneLayoutContext, useDetailParams } from '@/navigation/split';
 import { useCalendar } from '@/state/calendar';
 import { colors, layout, space, typography } from '@/theme';
 import { BoxHeader, BoxRow, boxRows, type BoxItem } from './box-score';
@@ -60,6 +60,7 @@ export function GameScreen() {
 function GameDetail({ gameRef }: { gameRef: GameRef }) {
   const { zone } = useCalendar();
   const { split, insetTop, paddingTop, paddingBottom, contentInsetAdjustmentBehavior } = useDetailInsets();
+  const stacked = use(NativePaneLayoutContext)?.kind === 'rows';
   const nativeShareButton = Platform.OS === 'ios' && !split;
   const focused = useIsFocused();
   const scrollY = useSharedValue(0);
@@ -168,7 +169,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
               <>
                 <GameHero game={game} />
                 {data ? (
-                  <FlowChart flow={data.flow} awayLabel={game.away.abbr} homeLabel={game.home.abbr} />
+                  <FlowChart flow={data.flow} awayLabel={game.away.abbr} homeLabel={game.home.abbr} compact={stacked} />
                 ) : null}
                 {data ? <Linescore linescore={data.linescore} away={game.away} home={game.home} /> : null}
               </>
@@ -187,7 +188,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
                   }}
                   accessibilityLabel="Game sections"
                   testID="segments"
-                  style={styles.sections}
+                  style={[styles.sections, stacked && { marginTop: space.md }]}
                 />
                 {section === 'box' ? (
                   <BoxHeader detail={detail.state.data} team={boxTeam} onSelect={setBoxSide} />

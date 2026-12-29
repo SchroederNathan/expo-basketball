@@ -7,11 +7,12 @@ type FlowChartProps = {
   flow: FlowChartData;
   awayLabel: string;
   homeLabel: string;
+  compact?: boolean;
 };
 
 // The service plots away leads above the midpoint and home leads below it.
 // Stretch the paths to the pane, keeping the live dot round at any width.
-export function FlowChart({ flow, awayLabel, homeLabel }: FlowChartProps) {
+export function FlowChart({ flow, awayLabel, homeLabel, compact }: FlowChartProps) {
   if (flow.empty || !flow.line) return null;
   return (
     <View
@@ -19,9 +20,9 @@ export function FlowChart({ flow, awayLabel, homeLabel }: FlowChartProps) {
       accessibilityRole="image"
       accessibilityLabel={`Game flow. ${awayLabel} leads plot above the line, ${homeLabel} leads below it.`}
       testID="game-flow"
-      style={styles.container}
+      style={[styles.container, compact && { marginTop: space.sm }]}
     >
-      <Svg width="100%" height={64} viewBox={`0 0 ${flow.width} ${flow.height}`} preserveAspectRatio="none">
+      <Svg width="100%" height={compact ? 40 : 64} viewBox={`0 0 ${flow.width} ${flow.height}`} preserveAspectRatio="none">
         <Path d={flow.grid} stroke="rgba(255, 255, 255, 0.07)" fill="none" vectorEffect="non-scaling-stroke" />
         <Path
           d={`M0 ${flow.height / 2} H${flow.width}`}
