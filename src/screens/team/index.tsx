@@ -1,25 +1,26 @@
 import { useIsFocused } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
-import { Platform, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useTeam } from '@/api/queries';
 import type { RosterPlayer, ScheduleGame, TeamPage } from '@/api/schemas';
 import { DisplayText } from '@/components/display-text';
-import { Screen } from '@/components/screen';
 import { Headshot } from '@/components/headshot';
 import { InvalidLink } from '@/components/invalid-link';
+import { Notice } from '@/components/notice';
 import { QueryFallback } from '@/components/query-fallback';
 import { RefreshError } from '@/components/refresh-error';
 import { RowLink } from '@/components/row-link';
+import { Screen } from '@/components/screen';
 import { SectionLabel } from '@/components/section-label';
 import { TeamLogo } from '@/components/team-logo';
 import type { TeamRef } from '@/domain/ids';
 import type { League } from '@/domain/league';
+import { useDetailInsets } from '@/navigation/detail-insets';
 import { gameHref, parseTeamParams, playerHref } from '@/navigation/hrefs';
-import { GameCurtain } from '@/screens/game/curtain';
 import { DetailOptions, useDetailParams } from '@/navigation/split';
+import { GameCurtain } from '@/screens/game/curtain';
 import { useCalendar } from '@/state/calendar';
-import { colors, layout, radius, space, typography } from '@/theme';
+import { colors, layout, space, typography } from '@/theme';
 
 const AnimatedSectionList = Animated.createAnimatedComponent(SectionList<Row, Section>);
 
@@ -47,7 +48,7 @@ function pageSections(page: TeamPage): Section[] {
       data: page.roster.map((player): Row => ({ kind: 'player', key: `p-${player.id}`, player })),
     },
   ];
-  return sections.filter((section) => section.data.length > 0);
+  return sections.filter((section) => section.key === 'roster' || section.data.length > 0);
 }
 
 function scheduleLabel(game: ScheduleGame): string {
@@ -59,74 +60,75 @@ function scheduleLabel(game: ScheduleGame): string {
   return `${game.dateLabel}, ${opponent}, ${game.time || game.status}`;
 }
 
+const rowText = { numberOfLines: 2, adjustsFontSizeToFit: true, minimumFontScale: 0.85 } as const;
+
 function ScheduleRow({ league, game }: { league: League; game: ScheduleGame }) {
   return (
-    <RowLink href={gameHref({ league, id: game.id })} accessibilityLabel={scheduleLabel(game)} style={styles.row}>
-      <Text style={[typography.subhead, styles.date]}>{game.dateLabel}</Text>
-      <Text style={[typography.subhead, styles.atVs]}>{game.atVs}</Text>
-      <TeamLogo uri={game.opponent.logo} abbr={game.opponent.abbr} size={24} />
-      <Text numberOfLines={1} style={[typography.body, styles.opponent]}>
+    <RowLink
+      testID={`sched-${game.id}`}
+      href={gameHref({ league, id: game.id })}
+      accessibilityLabel={scheduleLabel(game)}
+      style={[styles.row, { minHeight: 48, gap: space.sm }]}
+    >
+      <Text {...rowText} style={[styles.meta, { width: 48 }]}>{game.dateLabel}</Text>
+      <Text {...rowText} style={[styles.meta, { width: 20, textAlign: 'center' }]}>{game.atVs}</Text>
+      <TeamLogo uri={game.opponent.logo} abbr={game.opponent.abbr} size={22} />
+      <Text {...rowText} style={styles.opponent}>
         {game.opponent.name || game.opponent.abbr}
       </Text>
-      {game.state === 'post' ? (
-        <Text style={[typography.subhead, styles.trailing]}>
-          <Text style={{ color: game.result === 'W' ? colors.live : colors.textTertiary, fontWeight: '700' }}>
-            {game.result}{' '}
-          </Text>
-          <Text style={{ color: colors.text }}>{game.score}</Text>
+      {game.result ? (
+        <Text style={[styles.result, { color: game.result === 'W' ? colors.live : colors.textTertiary }]}>
+          {game.result}
         </Text>
-      ) : (
-        <Text numberOfLines={1} style={[typography.subhead, styles.trailing, { color: game.state === 'in' ? colors.live : colors.textSecondary }]}>
-          {game.state === 'in' ? 'Live' : game.time || game.status}
-        </Text>
-      )}
+      ) : null}
+      <Text {...rowText} style={styles.score}>{game.score || game.time || game.status}</Text>
     </RowLink>
   );
 }
 
 function RosterRow({ league, player }: { league: League; player: RosterPlayer }) {
-  const meta = [player.jersey ? `#${player.jersey}` : '', player.position, player.detail].filter(Boolean).join(' · ');
+  const jersey = player.jersey && !player.jersey.startsWith('#') ? `#${player.jersey}` : player.jersey;
+  const position = [jersey, player.position].filter(Boolean).join(' ');
   return (
     <RowLink
+      testID={`roster-${player.id}`}
       href={playerHref({ league, id: player.id })}
-      accessibilityLabel={[player.name, meta, player.injury ? `injury status ${player.injury}` : ''].filter(Boolean).join(', ')}
-      style={styles.row}
+      accessibilityLabel={[player.name, player.detail, position, player.injury ? `injury status ${player.injury}` : '']
+        .filter(Boolean)
+        .join(', ')}
+      style={[styles.row, { minHeight: 60 }]}
     >
       <Headshot uri={player.headshot} name={player.name} size={40} />
       <View style={styles.playerText}>
-        <Text numberOfLines={1} style={[typography.body, { fontWeight: '500' }]}>
-          {player.name}
-        </Text>
-        <Text numberOfLines={1} style={typography.footnote}>
-          {meta}
-        </Text>
+        <Text {...rowText} style={styles.playerName}>{player.name}</Text>
+        {player.detail ? <Text {...rowText} style={typography.caption}>{player.detail}</Text> : null}
       </View>
-      {player.injury ? (
-        <View style={styles.injury}>
-          <Text style={[typography.caption, { color: colors.live, fontWeight: '700' }]}>{player.injury}</Text>
-        </View>
-      ) : null}
+      <View style={styles.playerStatus}>
+        {position ? <Text {...rowText} style={styles.standing}>{position}</Text> : null}
+        {player.injury ? <Text {...rowText} style={styles.injury}>{player.injury}</Text> : null}
+      </View>
     </RowLink>
   );
 }
 
 function TeamHeader({ page }: { page: TeamPage }) {
-  const splits = [page.team.home ? `Home ${page.team.home}` : '', page.team.road ? `Road ${page.team.road}` : '']
+  const { team } = page;
+  const splits = [team.home ? `Home ${team.home}` : '', team.road ? `Road ${team.road}` : '']
     .filter(Boolean)
     .join(' · ');
   return (
     <View style={styles.header}>
-      <TeamLogo uri={page.team.logo} abbr={page.team.abbr} size={96} />
-      <Text selectable style={[typography.title, { textAlign: 'center' }]}>
-        {page.team.fullName || page.team.name}
+      <TeamLogo uri={team.logo} abbr={team.abbr} size={88} />
+      <Text testID="team-name" accessibilityRole="header" selectable style={styles.teamName}>
+        {team.fullName || team.name}
       </Text>
-      {page.team.record ? (
-        <DisplayText size="large" accessibilityLabel={`Record ${page.team.record}`}>
-          {page.team.record}
+      {team.record ? (
+        <DisplayText size={40} style={{ color: colors.foreground }} accessibilityLabel={`Record ${team.record}`}>
+          {team.record}
         </DisplayText>
       ) : null}
-      {page.team.standing ? <Text style={[typography.subhead, { textAlign: 'center' }]}>{page.team.standing}</Text> : null}
-      {splits ? <Text style={[typography.footnote, { textAlign: 'center' }]}>{splits}</Text> : null}
+      {team.standing ? <Text style={styles.standing}>{team.standing}</Text> : null}
+      {splits ? <Text style={[typography.caption, { textAlign: 'center' }]}>{splits}</Text> : null}
     </View>
   );
 }
@@ -139,32 +141,29 @@ export function TeamScreen() {
 
 function TeamDetail({ teamRef }: { teamRef: TeamRef }) {
   const { zone } = useCalendar();
-  const headerHeight = useHeaderHeight();
+  const { insetTop, paddingTop, paddingBottom, contentInsetAdjustmentBehavior } = useDetailInsets();
   const focused = useIsFocused();
   const team = useTeam({ ref: teamRef, zone });
   const { state } = team;
   const page = state.kind === 'ready' ? state.data : null;
-  const ios = Platform.OS === 'ios';
   const scrollY = useSharedValue(0);
-  // The iOS automatic navigation inset is not included in scroll event contentInset.
-  const insetTop = ios ? headerHeight : 0;
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.set(event.contentOffset.y + insetTop);
   });
   return (
     <Screen>
-      <DetailOptions options={{ title: page?.team.name ?? 'Team', headerTransparent: true }} />
+      <DetailOptions options={{ title: '', headerTransparent: true }} />
       <GameCurtain
         palette={page ? { kind: 'team', color: page.team.accent } : null}
         active={focused}
-        contentOriginY={headerHeight}
         scrollY={scrollY}
       />
       <AnimatedSectionList
+        testID="team-scroll"
         onScroll={onScroll}
         scrollEventThrottle={16}
         style={styles.list}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
         sections={page ? pageSections(page) : []}
         keyExtractor={(row) => row.key}
         stickySectionHeadersEnabled={false}
@@ -177,25 +176,28 @@ function TeamDetail({ teamRef }: { teamRef: TeamRef }) {
         }
         renderSectionHeader={({ section }) => <SectionLabel>{section.title}</SectionLabel>}
         ListHeaderComponent={
-          <View style={{ paddingTop: ios ? 0 : headerHeight }}>
+          <>
             {page ? <TeamHeader page={page} /> : null}
             {state.kind === 'ready' && state.refreshError ? (
               <RefreshError error={state.refreshError} onRetry={team.retry} />
             ) : null}
-          </View>
+          </>
         }
         ListEmptyComponent={
           state.kind === 'ready' ? undefined : (
             <QueryFallback state={state} subject="This team" onRetry={team.retry} />
           )
         }
-        ListFooterComponent={<View style={{ height: space.xxxl }} />}
+        renderSectionFooter={({ section }) =>
+          section.key === 'roster' && section.data.length === 0 ? <Notice title="No roster available." /> : null
+        }
+        contentContainerStyle={{ paddingTop, paddingBottom: space.xxxl + paddingBottom }}
         refreshControl={
           <RefreshControl
             refreshing={team.refreshing}
             onRefresh={team.refresh}
             tintColor={colors.textTertiary}
-            progressViewOffset={ios ? 0 : headerHeight}
+            progressViewOffset={paddingTop}
           />
         }
       />
@@ -211,32 +213,46 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.sm,
     paddingHorizontal: layout.screenPadding,
-    paddingTop: space.xl,
-    paddingBottom: space.md,
+    paddingTop: 20,
+    paddingBottom: space.sm,
+  },
+  teamName: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: colors.foreground,
+    textAlign: 'center',
+  },
+  standing: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    textAlign: 'center',
   },
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    minHeight: layout.rowHeight,
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: space.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+    marginHorizontal: layout.screenPadding,
+    paddingHorizontal: 0,
+    paddingVertical: 6,
   },
-  date: {
-    width: 56,
-    color: colors.textTertiary,
-  },
-  atVs: {
-    width: 22,
+  meta: {
+    fontSize: 13,
+    fontWeight: '500',
     color: colors.textTertiary,
   },
   opponent: {
     flex: 1,
-    fontWeight: '500',
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.foreground,
   },
-  trailing: {
+  result: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  score: {
+    maxWidth: '32%',
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.textSecondary,
     fontVariant: ['tabular-nums'],
     textAlign: 'right',
   },
@@ -244,10 +260,20 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: space.xxs,
   },
+  playerName: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.foreground,
+  },
+  playerStatus: {
+    alignItems: 'flex-end',
+    maxWidth: '35%',
+    gap: 3,
+  },
   injury: {
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xxs,
-    borderRadius: radius.sm,
-    backgroundColor: colors.fill,
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.live,
+    textAlign: 'right',
   },
 });
