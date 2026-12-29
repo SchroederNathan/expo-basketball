@@ -9,11 +9,9 @@ export type StandingsView =
   | { readonly kind: 'conference'; readonly key: string; readonly groupId: string; readonly label: string }
   | { readonly kind: 'divisions'; readonly key: 'divisions'; readonly label: string };
 
-// Short names on the wire can be abbreviations such as "aeast" or "E", so the
-// readable label comes from the full name without its group suffix.
+// The compact names are the labels used in the conference picker.
 export function groupLabel(group: Pick<Group, 'name' | 'fullName'>): string {
-  const full = group.fullName.replace(/\s+(Conference|Division)$/i, '').trim();
-  return full.length > 0 ? full : group.name;
+  return group.name.trim() || group.fullName.replace(/\s+(Conference|Division)$/i, '').trim();
 }
 
 export function standingsViews<G extends Group>(table: Table<G>): StandingsView[] {
@@ -28,7 +26,10 @@ export function standingsViews<G extends Group>(table: Table<G>): StandingsView[
 }
 
 export function resolveView(views: readonly StandingsView[], key: string | null): StandingsView | null {
-  return views.find((view) => view.key === key) ?? views[0] ?? null;
+  const match = key === null
+    ? views.find((view) => view.label === 'West')
+    : views.find((view) => view.key === key);
+  return match ?? views[0] ?? null;
 }
 
 export function groupsForView<G extends Group>(table: Table<G>, view: StandingsView): readonly G[] {
