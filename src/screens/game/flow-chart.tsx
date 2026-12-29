@@ -1,7 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import type { FlowChart as FlowChartData } from '@/api/schemas';
-import { colors, layout, space, typography } from '@/theme';
+import { colors, space } from '@/theme';
 
 type FlowChartProps = {
   flow: FlowChartData;
@@ -9,57 +9,72 @@ type FlowChartProps = {
   homeLabel: string;
 };
 
-// The API draws the score margin in its own 354 x 64 box. Away leads plot
-// above the center line and home leads below it.
+// The service plots away leads above the midpoint and home leads below it.
+// Stretch the paths to the pane, keeping the live dot round at any width.
 export function FlowChart({ flow, awayLabel, homeLabel }: FlowChartProps) {
-  const middle = flow.height / 2;
+  if (flow.empty || !flow.line) return null;
   return (
     <View
       accessible
       accessibilityRole="image"
       accessibilityLabel={`Game flow. ${awayLabel} leads plot above the line, ${homeLabel} leads below it.`}
+      testID="game-flow"
       style={styles.container}
     >
-      <Svg
-        width="100%"
-        height={flow.height}
-        viewBox={`0 0 ${flow.width} ${flow.height}`}
-        preserveAspectRatio="none"
-      >
-        <Path d={flow.grid} stroke={colors.hairline} strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <Path d={flow.awayArea} fill={flow.awayColor} fillOpacity={0.6} />
-        <Path d={flow.homeArea} fill={flow.homeColor} fillOpacity={0.6} />
+      <Svg width="100%" height={64} viewBox={`0 0 ${flow.width} ${flow.height}`} preserveAspectRatio="none">
+        <Path d={flow.grid} stroke="rgba(255, 255, 255, 0.07)" fill="none" vectorEffect="non-scaling-stroke" />
         <Path
-          d={`M0 ${middle} H${flow.width}`}
-          stroke={colors.textMuted}
-          strokeWidth={1}
-          strokeDasharray="2 3"
+          d={`M0 ${flow.height / 2} H${flow.width}`}
+          stroke="rgba(255, 255, 255, 0.18)"
+          strokeDasharray="2 4"
           vectorEffect="non-scaling-stroke"
         />
-        <Path d={flow.line} stroke={colors.text} strokeWidth={1.25} fill="none" vectorEffect="non-scaling-stroke" />
-        {flow.showDot ? <Circle cx={flow.dotX} cy={flow.dotY} r={3} fill={colors.accent} /> : null}
+        <Path d={flow.awayArea} fill={flow.awayColor} fillOpacity={0.55} />
+        <Path d={flow.homeArea} fill={flow.homeColor} fillOpacity={0.55} />
+        <Path
+          d={flow.line}
+          stroke={colors.foreground}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+          vectorEffect="non-scaling-stroke"
+        />
       </Svg>
-      <Text style={[typography.caption, styles.awayLabel]}>{awayLabel}</Text>
-      <Text style={[typography.caption, styles.homeLabel]}>{homeLabel}</Text>
+      {flow.showDot ? (
+        <View
+          style={[
+            styles.halo,
+            { left: `${100 * flow.dotX / flow.width}%`, top: `${100 * flow.dotY / flow.height}%` },
+          ]}
+        >
+          <View style={styles.dot} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    marginHorizontal: layout.screenPadding,
-    marginTop: space.md,
+    marginHorizontal: space.xl,
+    marginTop: 20,
   },
-  awayLabel: {
+  halo: {
     position: 'absolute',
-    top: 0,
-    right: 0,
-    color: colors.textTertiary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 12,
+    height: 12,
+    marginLeft: -6,
+    marginTop: -6,
+    borderRadius: 6,
+    backgroundColor: `${colors.live}40`,
   },
-  homeLabel: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    color: colors.textTertiary,
+  dot: {
+    width: 6.4,
+    height: 6.4,
+    borderRadius: 3.2,
+    backgroundColor: colors.live,
   },
 });

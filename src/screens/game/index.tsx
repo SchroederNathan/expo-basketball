@@ -1,8 +1,7 @@
 import SegmentedControl from '@expo/ui/community/segmented-control';
 import { useIsFocused } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useState } from 'react';
-import { Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
+import { Platform, RefreshControl, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { usePlays, useGame, useSeedGame } from '@/api/queries';
 import type { Game, Play } from '@/api/schemas';
@@ -13,19 +12,19 @@ import { InvalidLink } from '@/components/invalid-link';
 import { Notice } from '@/components/notice';
 import { QueryFallback } from '@/components/query-fallback';
 import { RefreshError } from '@/components/refresh-error';
-import { SectionLabel } from '@/components/section-label';
 import { gameTitle, gameWebUrl } from '@/domain/game';
 import type { GameRef } from '@/domain/ids';
 import { playsInPeriod, resolvePeriod, type PeriodChoice } from '@/domain/plays';
+import { useDetailInsets } from '@/navigation/detail-insets';
 import { parseGameParams } from '@/navigation/hrefs';
 import { DetailOptions, useDetailParams } from '@/navigation/split';
 import { useCalendar } from '@/state/calendar';
-import { colors, layout, space } from '@/theme';
+import { colors, layout, space, typography } from '@/theme';
 import { BoxScore } from './box-score';
 import { GameCurtain } from './curtain';
 import { FlowChart } from './flow-chart';
 import { GameStandings } from './game-standings';
-import { GameHero, GameStatusTitle } from './hero';
+import { GameHero } from './hero';
 import { GameLeaders } from './leaders';
 import { Linescore } from './linescore';
 import { PeriodChips, PlayRow } from './plays';
@@ -47,7 +46,7 @@ async function shareGame(game: Game): Promise<void> {
   const title = gameTitle(game);
   const url = gameWebUrl(game);
   try {
-    await Share.share(Platform.OS === 'ios' ? { message: title, url } : { title, message: `${title}\n${url}` });
+    await Share.share(Platform.OS === 'ios' ? { url } : { title, message: `${title}\n${url}` });
   } catch {
     // The share sheet is unavailable here, for example in a browser without it.
   }
@@ -61,11 +60,9 @@ export function GameScreen() {
 
 function GameDetail({ gameRef }: { gameRef: GameRef }) {
   const { zone } = useCalendar();
-  const headerHeight = useHeaderHeight();
+  const { insetTop, paddingTop, paddingBottom, contentInsetAdjustmentBehavior } = useDetailInsets();
   const focused = useIsFocused();
   const scrollY = useSharedValue(0);
-  // The iOS automatic navigation inset is not included in scroll event contentInset.
-  const insetTop = Platform.OS === 'ios' ? headerHeight : 0;
   const onScroll = useAnimatedScrollHandler((event) => {
     scrollY.set(event.contentOffset.y + insetTop);
   });
@@ -98,22 +95,18 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
     }
   }
 
-  // iOS insets the list below the clear header, so the backdrop reaches up
-  // under the bar. Other platforms pad the content by the header height.
-  const ios = Platform.OS === 'ios';
-
   return (
     <Screen>
       <DetailOptions
         options={{
-          title: 'Game',
+          title: '',
           headerTransparent: true,
-          headerTitle: game ? () => <GameStatusTitle game={game} /> : undefined,
           headerRight: game
             ? () => (
                 <HeaderIconButton
                   icon={{ ios: 'square.and.arrow.up', android: 'share' }}
-                  label="Share game"
+                  label="Share"
+                  testID="game-share"
                   onPress={() => void shareGame(game)}
                 />
               )
@@ -123,14 +116,15 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
       <GameCurtain
         palette={game ? { kind: 'matchup', away: game.away.accent, home: game.home.accent } : null}
         active={focused}
-        contentOriginY={headerHeight}
         scrollY={scrollY}
       />
       <Animated.FlatList
         onScroll={onScroll}
         scrollEventThrottle={16}
         style={styles.list}
-        contentInsetAdjustmentBehavior="automatic"
+        testID="game-scroll"
+        contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
+        contentContainerStyle={{ paddingTop, paddingBottom: space.xl + paddingBottom }}
         data={items}
         keyExtractor={(item) => item.key}
         renderItem={({ item }) => {
@@ -158,14 +152,15 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
           }
         }}
         ListHeaderComponent={
-          <View style={{ paddingTop: ios ? 0 : headerHeight }}>
+          <View>
             {game ? (
-              <GameHero game={game}>
-                {data && !data.flow.empty ? (
+              <>
+                <GameHero game={game} />
+                {data ? (
                   <FlowChart flow={data.flow} awayLabel={game.away.abbr} homeLabel={game.home.abbr} />
                 ) : null}
                 {data ? <Linescore linescore={data.linescore} away={game.away} home={game.home} /> : null}
-              </GameHero>
+              </>
             ) : null}
             {detail.state.kind === 'ready' ? (
               <>
@@ -179,7 +174,8 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
                     const next = SECTIONS[event.nativeEvent.selectedSegmentIndex];
                     if (next) setSection(next.key);
                   }}
-                  accessibilityLabel="Game section"
+                  accessibilityLabel="Game sections"
+                  testID="segments"
                   style={styles.sections}
                 />
                 {section === 'box' ? <GameLeaders league={gameRef.league} leaders={detail.state.data.leaders} /> : null}
@@ -211,14 +207,12 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
           ) : undefined
         }
         ListFooterComponent={
-          data && data.info.length > 0 ? (
+          section === 'box' && data && data.info.length > 0 ? (
             <View style={styles.footer}>
-              <SectionLabel>Game info</SectionLabel>
+              <Text accessibilityRole="header" style={typography.label}>Game info</Text>
               <InfoRows lines={data.info} />
             </View>
-          ) : (
-            <View style={styles.footer} />
-          )
+          ) : undefined
         }
         refreshControl={
           <RefreshControl
@@ -228,7 +222,7 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
               if (section === 'plays') plays.refresh();
             }}
             tintColor={colors.textTertiary}
-            progressViewOffset={ios ? 0 : headerHeight}
+            progressViewOffset={paddingTop}
           />
         }
       />
@@ -243,9 +237,11 @@ const styles = StyleSheet.create({
   },
   sections: {
     marginHorizontal: layout.screenPadding,
-    marginTop: space.sm,
+    marginVertical: space.xl,
   },
   footer: {
-    paddingBottom: space.xxxl,
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: space.xl,
+    gap: space.sm,
   },
 });
