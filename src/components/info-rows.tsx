@@ -1,30 +1,44 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, layout, space, typography } from '@/theme';
+import { colors, space } from '@/theme';
 
 type Line = { readonly label: string; readonly value: string };
 
 export function InfoRows({ lines }: { lines: readonly Line[] }) {
   return (
-    <View style={{ paddingHorizontal: layout.screenPadding }}>
-      {lines.map((line) => (
+    <>
+      {lines.map((line, index) => (
         <View
-          key={line.label}
+          key={`${index}-${line.label}`}
           accessible
           accessibilityLabel={`${line.label}: ${line.value}`}
-          style={{
-            flexDirection: 'row',
-            gap: space.lg,
-            paddingVertical: space.md,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: colors.hairline,
-          }}
+          style={styles.row}
         >
-          <Text style={[typography.subhead, { width: 104, color: colors.textTertiary }]}>{line.label}</Text>
-          <Text selectable style={[typography.subhead, { flex: 1, color: colors.text }]}>
-            {line.value}
-          </Text>
+          <Text style={styles.label}>{line.label}</Text>
+          <Text selectable style={styles.value}>{line.value}</Text>
         </View>
       ))}
-    </View>
+    </>
   );
 }
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    gap: space.md,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
+  },
+  label: {
+    width: 96,
+    color: colors.textTertiary,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  value: {
+    flex: 1,
+    color: colors.foreground,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+});

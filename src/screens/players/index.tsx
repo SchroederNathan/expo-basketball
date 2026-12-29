@@ -1,17 +1,17 @@
-import SegmentedControl from '@expo/ui/community/segmented-control';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { useLeaders } from '@/api/queries';
 import type { LeaderRow as LeaderRowData } from '@/api/schemas';
+import { Chip } from '@/components/chip';
 import { DisplayText } from '@/components/display-text';
-import { Screen } from '@/components/screen';
 import { Headshot } from '@/components/headshot';
 import { leagueHeaderOptions } from '@/components/league-picker';
 import { Notice } from '@/components/notice';
 import { QueryFallback } from '@/components/query-fallback';
 import { RefreshError } from '@/components/refresh-error';
 import { RowLink } from '@/components/row-link';
+import { Screen } from '@/components/screen';
 import { TeamLogo } from '@/components/team-logo';
 import {
   DEFAULT_LEADER_STAT,
@@ -29,122 +29,93 @@ function LeaderRow({ league, row, statLabel }: { league: League; row: LeaderRowD
   return (
     <RowLink
       href={playerHref({ league, id: row.id })}
+      testID={`player-${row.id}`}
       accessibilityLabel={`${row.rank}. ${row.name}, ${team}, ${row.value} ${statLabel}`}
-      style={styles.row}
+      style={{ minHeight: 64 }}
     >
-      <Text style={[typography.footnote, styles.rank]}>{row.rank}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[typography.footnote, { width: 20, textAlign: 'center' }]}>
+        {row.rank}
+      </Text>
       <Headshot uri={row.headshot} name={row.name} size={44} />
-      <View style={styles.player}>
-        <Text numberOfLines={1} style={[typography.body, { fontWeight: '600' }]}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: colors.text }}>
           {row.name}
         </Text>
-        <View style={styles.team}>
-          {row.teamLogo ? <TeamLogo uri={row.teamLogo} abbr={row.team} size={16} /> : null}
-          <Text numberOfLines={1} style={[typography.footnote, { flexShrink: 1 }]}>
-            {team}
-          </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <TeamLogo uri={row.teamLogo} abbr={row.team} size={14} />
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: colors.textTertiary }}>{team}</Text>
         </View>
       </View>
-      <DisplayText size="small">{row.value}</DisplayText>
+      <View style={{ alignItems: 'flex-end' }}>
+        <DisplayText size={26}>{row.value}</DisplayText>
+        <Text style={typography.label}>{statLabel}</Text>
+      </View>
     </RowLink>
+  );
+}
+
+function LeaderList({ league }: { league: League }) {
+  const [stat, setStat] = useState<LeaderStat>(DEFAULT_LEADER_STAT);
+  const leaders = useLeaders({ league, stat });
+  const { state } = leaders;
+  const data = state.kind === 'ready' ? state.data : null;
+  const statLabel = data?.label || LEADER_STAT_LABELS[stat];
+  return (
+    <FlatList
+      testID="players-scroll"
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingBottom: space.xl }}
+      data={data?.players ?? []}
+      keyExtractor={(row) => row.id}
+      renderItem={({ item }) => <LeaderRow league={league} row={item} statLabel={statLabel} />}
+      ListHeaderComponent={
+        <>
+          <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: layout.screenPadding, paddingVertical: 10 }}>
+            {LEADER_STATS.map((entry) => (
+              <Chip
+                key={entry}
+                testID={`stat-${entry}`}
+                label={LEADER_STAT_LABELS[entry]}
+                selected={stat === entry}
+                onPress={() => setStat(entry)}
+              />
+            ))}
+          </View>
+          {data?.season ? (
+            <Text accessibilityRole="header" style={[typography.label, { paddingHorizontal: 18, paddingVertical: 6 }]}>
+              {`${data.season} leaders`}
+            </Text>
+          ) : null}
+          {state.kind === 'ready' && state.refreshError ? (
+            <RefreshError error={state.refreshError} onRetry={leaders.retry} />
+          ) : null}
+        </>
+      }
+      ListEmptyComponent={
+        state.kind === 'ready' ? (
+          <Notice title="No leaders yet." />
+        ) : (
+          <QueryFallback state={state} subject="Leaders" onRetry={leaders.retry} />
+        )
+      }
+      refreshControl={
+        <RefreshControl refreshing={leaders.refreshing} onRefresh={leaders.refresh} tintColor={colors.textTertiary} />
+      }
+    />
   );
 }
 
 export function PlayersScreen() {
   const league = usePreferredLeague();
-  // The stat belongs to one league. A league change starts again at points.
-  const [choice, setChoice] = useState<{ readonly league: League; readonly stat: LeaderStat } | null>(null);
-  const stat = choice?.league === league ? choice.stat : DEFAULT_LEADER_STAT;
-  const leaders = useLeaders({ league, stat });
-  const { state } = leaders;
-  const statLabel = LEADER_STAT_LABELS[stat];
   return (
     <Screen>
       <Stack.Screen
         options={{
           title: 'Players',
-          headerLargeTitleEnabled: true,
           ...leagueHeaderOptions({ value: league, onChange: setPreferredLeague }),
         }}
       />
-      <FlatList
-        style={styles.list}
-        contentInsetAdjustmentBehavior="automatic"
-        data={state.kind === 'ready' ? state.data.players : []}
-        keyExtractor={(row) => row.id}
-        renderItem={({ item }) => <LeaderRow league={league} row={item} statLabel={statLabel} />}
-        ListHeaderComponent={
-          <View>
-            <SegmentedControl
-              values={LEADER_STATS.map((entry) => LEADER_STAT_LABELS[entry])}
-              selectedIndex={LEADER_STATS.indexOf(stat)}
-              onChange={(event) => {
-                const next = LEADER_STATS[event.nativeEvent.selectedSegmentIndex];
-                if (next) setChoice({ league, stat: next });
-              }}
-              accessibilityLabel="Leader statistic"
-              style={styles.control}
-            />
-            {state.kind === 'ready' && state.data.season ? (
-              <Text style={[typography.footnote, styles.season]}>{`${state.data.season} per-game leaders`}</Text>
-            ) : null}
-            {state.kind === 'ready' && state.refreshError ? (
-              <RefreshError error={state.refreshError} onRetry={leaders.retry} />
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          state.kind === 'ready' ? (
-            <Notice title="No leaders yet" message="Leaders appear once the season has games." />
-          ) : (
-            <QueryFallback state={state} subject="Leaders" onRetry={leaders.retry} />
-          )
-        }
-        ListFooterComponent={<View style={{ height: space.xxl }} />}
-        refreshControl={
-          <RefreshControl refreshing={leaders.refreshing} onRefresh={leaders.refresh} tintColor={colors.textTertiary} />
-        }
-      />
+      <LeaderList key={league} league={league} />
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  list: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  control: {
-    marginHorizontal: layout.screenPadding,
-    marginTop: space.sm,
-  },
-  season: {
-    paddingHorizontal: layout.screenPadding,
-    paddingTop: space.md,
-    paddingBottom: space.xs,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    minHeight: layout.rowHeight + space.sm,
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: space.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
-  },
-  rank: {
-    width: 22,
-    textAlign: 'right',
-    fontVariant: ['tabular-nums'],
-  },
-  player: {
-    flex: 1,
-    gap: space.xxs,
-  },
-  team: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-  },
-});

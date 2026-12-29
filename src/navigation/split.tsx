@@ -1,21 +1,17 @@
 import { Stack, useLocalSearchParams, type NativeStackNavigationOptions } from 'expo-router';
 import { createContext, use, useLayoutEffect, useSyncExternalStore } from 'react';
+import type { PaneLayout } from './pane-layout';
 import type { DetailEntry, RouteParams } from './hrefs';
 
-// Wide windows (an unfolded iPhone Duo, an iPad, a phone in landscape) show
-// the tab's list beside the selected game, team, or player. The width is read
-// live, so folding or unfolding switches the layout without a reload.
-export const SPLIT_MIN_WIDTH = 700;
-
-export function listPaneWidth(windowWidth: number): number {
-  return Math.round(Math.min(420, Math.max(320, windowWidth * 0.38)));
-}
+// One measurement keeps the tab bar and every retained tab in the same layout.
+export const NativePaneLayoutContext = createContext<PaneLayout | null>(null);
 
 // Row links inside a split layout open their entry in the detail pane instead
 // of pushing. The list pane replaces the selection; the detail pane pushes
 // onto its own history. Without a provider, rows push as on a phone.
 export type SplitLinks = {
   readonly open: (entry: DetailEntry) => void;
+  readonly openInitial?: (entry: DetailEntry) => void;
   readonly selectedKey: string | null;
 };
 
@@ -25,7 +21,7 @@ export function useSplitLinks(): SplitLinks | null {
   return use(SplitLinksContext);
 }
 
-export type PaneHeaderOptions = Pick<NativeStackNavigationOptions, 'title' | 'headerTitle' | 'headerRight'>;
+export type PaneHeaderOptions = Pick<NativeStackNavigationOptions, 'headerRight'>;
 
 export type PaneHeaderStore = {
   readonly get: () => PaneHeaderOptions;
@@ -66,7 +62,7 @@ export function useDetailParams(): RouteParams {
 }
 
 // A detail screen sets its header through this component. In the pane there
-// is no native stack header, so the pane draws the title and actions itself.
+// is no native stack header, so the pane draws the actions itself.
 export function DetailOptions({ options }: { options: NativeStackNavigationOptions }) {
   const pane = use(DetailPaneContext);
   if (pane === null) return <Stack.Screen options={options} />;
@@ -74,9 +70,9 @@ export function DetailOptions({ options }: { options: NativeStackNavigationOptio
 }
 
 function PaneOptions({ store, options }: { store: PaneHeaderStore; options: PaneHeaderOptions }) {
-  const { title, headerTitle, headerRight } = options;
+  const { headerRight } = options;
   useLayoutEffect(() => {
-    store.set({ title, headerTitle, headerRight });
-  }, [store, title, headerTitle, headerRight]);
+    store.set({ headerRight });
+  }, [store, headerRight]);
   return null;
 }

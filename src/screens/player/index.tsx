@@ -1,11 +1,6 @@
-import { useIsFocused } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
-import { Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
-import { usePlayer, useTeams } from '@/api/queries';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { usePlayer } from '@/api/queries';
 import type { GameLogRow, PlayerPage } from '@/api/schemas';
-import { Chevron } from '@/components/chevron';
-import { Screen } from '@/components/screen';
 import { DisplayText } from '@/components/display-text';
 import { Headshot } from '@/components/headshot';
 import { InfoRows } from '@/components/info-rows';
@@ -13,12 +8,13 @@ import { InvalidLink } from '@/components/invalid-link';
 import { QueryFallback } from '@/components/query-fallback';
 import { RefreshError } from '@/components/refresh-error';
 import { RowLink } from '@/components/row-link';
+import { Screen } from '@/components/screen';
 import { SectionLabel } from '@/components/section-label';
 import { TeamLogo } from '@/components/team-logo';
 import type { PlayerRef } from '@/domain/ids';
 import type { League } from '@/domain/league';
+import { useDetailInsets } from '@/navigation/detail-insets';
 import { gameHref, parsePlayerParams, teamHref } from '@/navigation/hrefs';
-import { GameCurtain } from '@/screens/game/curtain';
 import { DetailOptions, useDetailParams } from '@/navigation/split';
 import { useCalendar } from '@/state/calendar';
 import { colors, layout, radius, space, typography } from '@/theme';
@@ -30,28 +26,28 @@ const LOG_COLUMNS = [
   { key: 'ast', label: 'AST', spoken: 'assists' },
 ] as const satisfies readonly { key: keyof GameLogRow; label: string; spoken: string }[];
 
+const statText = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 } as const;
+const gameText = { numberOfLines: 2, adjustsFontSizeToFit: true, minimumFontScale: 0.8 } as const;
+
 function SeasonStats({ player }: { player: PlayerPage['player'] }) {
   if (player.stats.length === 0) return null;
   return (
     <>
-      <SectionLabel>{player.season || 'Season averages'}</SectionLabel>
+      <SectionLabel>{player.season || 'Season stats'}</SectionLabel>
       <View style={styles.tiles}>
-        {player.stats.map((stat) => (
-          <View
-            key={stat.label}
-            accessible
-            accessibilityLabel={`${stat.label} ${stat.value}${stat.rank ? `, ranked ${stat.rank}` : ''}`}
-            style={styles.tile}
-          >
-            <DisplayText size="medium" numberOfLines={1} adjustsFontSizeToFit>
-              {stat.value || '–'}
-            </DisplayText>
-            <Text style={typography.label}>{stat.label}</Text>
-            {stat.rank ? (
-              <Text numberOfLines={1} style={[typography.caption, { color: colors.live, fontWeight: '700' }]}>
-                {stat.rank}
-              </Text>
-            ) : null}
+        {player.stats.map((stat, index) => (
+          <View key={`${index}-${stat.label}`} style={styles.column}>
+            <View
+              accessible
+              accessibilityLabel={`${stat.label} ${stat.value}${stat.rank ? `, ranked ${stat.rank}` : ''}`}
+              style={styles.tile}
+            >
+              <DisplayText size={26} {...statText} style={{ color: colors.foreground }}>
+                {stat.value || '–'}
+              </DisplayText>
+              <Text {...statText} style={typography.label}>{stat.label}</Text>
+              {stat.rank ? <Text {...statText} style={styles.rank}>{stat.rank}</Text> : null}
+            </View>
           </View>
         ))}
       </View>
@@ -64,10 +60,9 @@ function GameLog({ league, games }: { league: League; games: readonly GameLogRow
   return (
     <>
       <SectionLabel>Recent games</SectionLabel>
-      <View style={[styles.logRow, styles.logHeader]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <View style={styles.logGame} />
+      <View style={styles.logHeader} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         {LOG_COLUMNS.map((column) => (
-          <Text key={column.key} style={[typography.caption, styles.logCell]}>
+          <Text key={column.key} style={[typography.label, styles.logCell]}>
             {column.label}
           </Text>
         ))}
@@ -75,6 +70,7 @@ function GameLog({ league, games }: { league: League; games: readonly GameLogRow
       {games.map((game) => (
         <RowLink
           key={game.id}
+          testID={`log-${game.id}`}
           href={gameHref({ league, id: game.id })}
           accessibilityLabel={[
             `${game.dateLabel} ${game.opponent}`,
@@ -84,21 +80,18 @@ function GameLog({ league, games }: { league: League; games: readonly GameLogRow
           style={styles.logRow}
         >
           <View style={styles.logGame}>
-            <Text numberOfLines={1} style={[typography.body, { fontWeight: '600' }]}>
-              {`${game.dateLabel} ${game.opponent}`}
+            <Text {...gameText} style={styles.opponent}>
+              {[game.dateLabel, game.opponent].filter(Boolean).join(' ')}
             </Text>
-            <Text style={[typography.footnote, { color: game.win ? colors.live : colors.textTertiary, fontVariant: ['tabular-nums'] }]}>
+            <Text {...gameText} style={[typography.caption, game.win && { color: colors.live }]}>
               {game.result}
             </Text>
           </View>
           {LOG_COLUMNS.map((column) => (
             <Text
               key={column.key}
-              style={[
-                typography.body,
-                styles.logCell,
-                column.key === 'pts' ? { color: colors.text, fontWeight: '700' } : { color: colors.textSecondary },
-              ]}
+              {...gameText}
+              style={[styles.logCell, styles.stat, column.key === 'pts' && styles.points]}
             >
               {game[column.key] || '–'}
             </Text>
@@ -109,28 +102,26 @@ function GameLog({ league, games }: { league: League; games: readonly GameLogRow
   );
 }
 
-function PlayerHeader({ league, page }: { league: League; page: PlayerPage }) {
-  const { player } = page;
-  const meta = [player.jersey, player.position].filter(Boolean).join(' · ');
+function PlayerHeader({ league, player }: { league: League; player: PlayerPage['player'] }) {
+  const meta = [player.team?.name, player.jersey, player.position].filter(Boolean).join(' · ');
   return (
     <View style={styles.header}>
       <Headshot uri={player.headshot} name={player.name} size={120} />
-      <Text selectable style={[typography.title, { textAlign: 'center' }]}>
+      <Text testID="player-name" accessibilityRole="header" selectable style={styles.name}>
         {player.name}
       </Text>
-      {meta ? <Text style={[typography.subhead, { textAlign: 'center' }]}>{meta}</Text> : null}
       {player.team ? (
         <RowLink
+          testID="player-team"
           href={teamHref({ league, id: player.team.id })}
-          accessibilityLabel={`Team: ${player.team.name}`}
+          accessibilityLabel={meta}
           style={styles.teamLink}
         >
-          <TeamLogo uri={player.team.logo} abbr={player.team.abbr} size={20} />
-          <Text numberOfLines={1} style={[typography.callout, { flexShrink: 1 }]}>
-            {player.team.name}
-          </Text>
-          <Chevron />
+          <TeamLogo uri={player.team.logo} abbr={player.team.abbr} size={18} />
+          <Text style={styles.meta}>{meta}</Text>
         </RowLink>
+      ) : meta ? (
+        <Text style={styles.meta}>{meta}</Text>
       ) : null}
     </View>
   );
@@ -144,126 +135,134 @@ export function PlayerScreen() {
 
 function PlayerDetail({ playerRef }: { playerRef: PlayerRef }) {
   const { zone } = useCalendar();
-  const headerHeight = useHeaderHeight();
-  const focused = useIsFocused();
+  const { split, paddingTop, paddingBottom, contentInsetAdjustmentBehavior } = useDetailInsets();
   const player = usePlayer({ ref: playerRef, zone });
   const { state } = player;
-  // The player page names the team but not its colors. The teams index has
-  // them, and the Teams tab usually has it cached already.
-  const teams = useTeams({ league: playerRef.league });
-  const teamId = state.kind === 'ready' ? state.data.player.team?.id : undefined;
-  const accent = teams.state.kind === 'ready' && teamId
-    ? teams.state.data.teams.find((team) => team.id === teamId)?.accent
-    : undefined;
-  const ios = Platform.OS === 'ios';
-  const scrollY = useSharedValue(0);
-  // The iOS automatic navigation inset is not included in scroll event contentInset.
-  const insetTop = ios ? headerHeight : 0;
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scrollY.set(event.contentOffset.y + insetTop);
-  });
   return (
     <Screen>
       <DetailOptions
-        options={{ title: state.kind === 'ready' ? state.data.player.name : 'Player', headerTransparent: true }}
+        options={{ title: !split && state.kind === 'ready' ? state.data.player.name : '', headerTransparent: true }}
       />
-      <GameCurtain
-        palette={accent ? { kind: 'team', color: accent } : null}
-        active={focused}
-        contentOriginY={headerHeight}
-        scrollY={scrollY}
-      />
-      <Animated.ScrollView
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        style={styles.screen}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.content, { paddingTop: ios ? 0 : headerHeight }]}
+      <ScrollView
+        testID="player-scroll"
+        contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
+        contentContainerStyle={{ paddingTop, paddingBottom: space.xxxl + paddingBottom }}
         refreshControl={
           <RefreshControl
             refreshing={player.refreshing}
             onRefresh={player.refresh}
             tintColor={colors.textTertiary}
-            progressViewOffset={ios ? 0 : headerHeight}
+            progressViewOffset={paddingTop}
           />
         }
       >
         {state.kind === 'ready' ? (
           <>
             {state.refreshError ? <RefreshError error={state.refreshError} onRetry={player.retry} /> : null}
-            <PlayerHeader league={playerRef.league} page={state.data} />
+            <PlayerHeader league={playerRef.league} player={state.data.player} />
             <SeasonStats player={state.data.player} />
             <GameLog league={playerRef.league} games={state.data.games} />
             {state.data.player.bio.length > 0 ? (
               <>
                 <SectionLabel>Bio</SectionLabel>
-                <InfoRows lines={state.data.player.bio} />
+                <View style={{ paddingHorizontal: layout.screenPadding }}>
+                  <InfoRows lines={state.data.player.bio} />
+                </View>
               </>
             ) : null}
           </>
         ) : (
           <QueryFallback state={state} subject="This player" onRetry={player.retry} />
         )}
-      </Animated.ScrollView>
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  content: {
-    paddingBottom: space.xxxl,
-  },
   header: {
     alignItems: 'center',
-    gap: space.sm,
+    gap: 6,
     paddingHorizontal: layout.screenPadding,
-    paddingTop: space.lg,
+    paddingTop: 20,
+  },
+  name: {
+    paddingTop: 6,
+    color: colors.foreground,
+    textAlign: 'center',
+    fontSize: 26,
+    fontWeight: '700',
   },
   teamLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.md,
-    borderRadius: radius.full,
+    minHeight: layout.minTouch,
+    gap: 6,
+    paddingHorizontal: 0,
+    borderBottomWidth: 0,
+  },
+  meta: {
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textSecondary,
+    textAlign: 'center',
   },
   tiles: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: space.sm,
-    paddingHorizontal: layout.screenPadding,
+    rowGap: space.sm,
+    paddingHorizontal: layout.screenPadding - space.xs,
+  },
+  column: {
+    width: '25%',
+    paddingHorizontal: space.xs,
   },
   tile: {
     flexGrow: 1,
-    flexBasis: '22%',
-    minWidth: 72,
     gap: space.xxs,
-    padding: space.md,
+    padding: 10,
     borderRadius: radius.md,
     borderCurve: 'continuous',
-    backgroundColor: colors.fill,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.08)',
   },
-  logRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: space.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.hairline,
+  rank: {
+    color: colors.live,
+    fontSize: 11,
+    fontWeight: '600',
   },
   logHeader: {
-    paddingVertical: space.xs,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingHorizontal: layout.screenPadding,
+    minHeight: 24,
+  },
+  logRow: {
+    marginHorizontal: layout.screenPadding,
+    paddingHorizontal: 0,
+    minHeight: 48,
+    gap: 0,
   },
   logGame: {
     flex: 1,
     gap: space.xxs,
   },
+  opponent: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.foreground,
+  },
   logCell: {
-    width: 40,
+    width: 36,
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
+  },
+  stat: {
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  points: {
+    fontWeight: '700',
+    color: colors.text,
   },
 });

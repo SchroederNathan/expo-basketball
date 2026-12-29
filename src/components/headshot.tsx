@@ -31,7 +31,7 @@ export function Headshot({ uri, name, size }: HeadshotProps) {
         height: size,
         borderRadius: size / 2,
         overflow: 'hidden',
-        backgroundColor: colors.surfaceRaised,
+        backgroundColor: 'rgba(255, 255, 255, 0.07)',
         alignItems: 'center',
         justifyContent: 'center',
       }}
@@ -39,9 +39,8 @@ export function Headshot({ uri, name, size }: HeadshotProps) {
       {showImage ? (
         <Image
           source={{ uri }}
-          style={{ width: size, height: size * 0.82, marginTop: size * 0.18 }}
-          contentFit="cover"
-          contentPosition="top"
+          style={{ width: size, height: size * 0.73, marginTop: size * 0.27 }}
+          contentFit="contain"
           cachePolicy="memory-disk"
           onError={() => setFailedUri(uri)}
         />

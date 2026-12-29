@@ -6,6 +6,7 @@ import { isGameId, isPlayerId, isTeamId } from '@/domain/ids';
 import {
   detailEntryFromHref,
   detailEntryFromPath,
+  detailHistory,
   detailHref,
   detailKey,
   detailParams,
@@ -18,6 +19,27 @@ import {
   scoresHref,
   teamHref,
 } from './hrefs';
+
+test('unfolding carries the focused tab’s detail history and ignores preloaded routes', () => {
+  const routes = [
+    { name: 'index' },
+    { name: 'game/[gameId]', params: { gameId: '401909861', league: 'nba' } },
+    { name: 'team/[teamId]', params: { teamId: '28', league: 'nba' } },
+    { name: 'player/[playerId]', params: { playerId: '4277905', league: 'nba' } },
+  ];
+  const state = { index: 0, routes: [
+    { name: '(scores)', state: { index: 2, routes } },
+    { name: '(players)', state: { index: 3, routes } },
+  ] };
+  const team = parseTeamParams({ teamId: '28', league: 'nba' });
+  const game = parseGameParams({ gameId: '401909861', league: 'nba' });
+  assert.ok(team && game);
+  const selected = { kind: 'team', ref: team } as const;
+  assert.deepEqual(detailHistory(state, selected), [{ kind: 'game', ref: game }, selected]);
+  const link = { kind: 'game', ref: game } as const;
+  assert.deepEqual(detailHistory(state, link), [link]);
+  assert.deepEqual(detailHistory(undefined, selected), [selected]);
+});
 
 function paramsOf(href: unknown): Record<string, string> {
   assert.ok(typeof href === 'object' && href !== null && 'params' in href);

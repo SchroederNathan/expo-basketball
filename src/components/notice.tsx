@@ -12,9 +12,9 @@ export function Notice({ title, message, action }: NoticeProps) {
   return (
     <View
       accessibilityLiveRegion="polite"
-      style={{ paddingHorizontal: space.xl, paddingVertical: space.xxl, alignItems: 'center', gap: space.sm }}
+      style={{ padding: space.xl, alignItems: 'center', gap: space.sm }}
     >
-      <Text selectable style={[typography.headline, { textAlign: 'center' }]}>
+      <Text selectable style={[typography.subhead, { color: colors.textTertiary, textAlign: 'center' }]}>
         {title}
       </Text>
       {message ? (
@@ -24,7 +24,7 @@ export function Notice({ title, message, action }: NoticeProps) {
       ) : null}
       {action ? (
         <Host matchContents seedColor={colors.accent} style={{ marginTop: space.sm }}>
-          <Button label={action.label} onPress={action.onPress} variant="outlined" />
+          <Button label={action.label} onPress={action.onPress} variant="text" />
         </Host>
       ) : null}
     </View>

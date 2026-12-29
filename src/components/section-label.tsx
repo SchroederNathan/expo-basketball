@@ -12,7 +12,7 @@ export function SectionLabel({ children, trailing }: { children: string; trailin
         gap: space.md,
         paddingHorizontal: layout.screenPadding,
         paddingTop: space.xl,
-        paddingBottom: space.sm,
+        paddingBottom: 6,
       }}
     >
       <Text accessibilityRole="header" style={[typography.label, { flexShrink: 1 }]}>

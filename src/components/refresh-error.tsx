@@ -1,7 +1,7 @@
 import { Button, Host } from '@expo/ui';
 import { Text, View } from 'react-native';
 import { loadErrorMessage } from '@/api/errors';
-import { colors, layout, radius, space, typography } from '@/theme';
+import { colors, layout, space, typography } from '@/theme';
 
 export function RefreshError({ error, onRetry }: { error: Error; onRetry: () => void }) {
   return (
@@ -16,9 +16,6 @@ export function RefreshError({ error, onRetry }: { error: Error; onRetry: () => 
         paddingLeft: space.md,
         paddingRight: space.xs,
         paddingVertical: space.xs,
-        borderRadius: radius.md,
-        borderCurve: 'continuous',
-        backgroundColor: colors.surfaceRaised,
       }}
     >
       <Text selectable style={[typography.footnote, { flex: 1, color: colors.textSecondary }]}>

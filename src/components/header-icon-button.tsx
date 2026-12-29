@@ -5,12 +5,14 @@ import { colors } from '@/theme';
 type HeaderIconButtonProps = {
   icon: { readonly ios: SFSymbol; readonly android: AndroidSymbol };
   label: string;
+  testID?: string;
   onPress: () => void;
 };
 
-export function HeaderIconButton({ icon, label, onPress }: HeaderIconButtonProps) {
+export function HeaderIconButton({ icon, label, testID, onPress }: HeaderIconButtonProps) {
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}

@@ -30,16 +30,17 @@ describe('plays', () => {
 describe('standings views', () => {
   const group = (id: string, name: string, fullName: string) => ({ id, name, fullName });
 
-  test('come from the data, with readable labels for abbreviated names', () => {
+  test('use compact picker labels and fall back to a full name when needed', () => {
     const wnba = { conferences: [group('1', 'E', 'Eastern Conference'), group('2', 'W', 'Western Conference')], divisions: [] };
     assert.deepEqual(
       standingsViews(wnba).map((view) => [view.key, view.label]),
       [
-        ['conference:1', 'Eastern'],
-        ['conference:2', 'Western'],
+        ['conference:1', 'E'],
+        ['conference:2', 'W'],
       ],
     );
-    assert.equal(groupLabel(group('1', 'aeast', 'America East Conference')), 'America East');
+    assert.equal(resolveView(standingsViews(wnba), null)?.label, 'E');
+    assert.equal(groupLabel(group('1', '', 'America East Conference')), 'America East');
     assert.equal(groupLabel(group('4', 'Pacific', '')), 'Pacific');
   });
 
@@ -51,8 +52,10 @@ describe('standings views', () => {
     const views = standingsViews(nba);
     assert.deepEqual(
       views.map((view) => view.label),
-      ['Eastern', 'Western', 'Divisions'],
+      ['East', 'West', 'Divisions'],
     );
+    assert.equal(resolveView(views, null)?.label, 'West');
+    assert.equal(resolveView(views, 'conference:5')?.label, 'East');
     const west = resolveView(views, 'conference:6');
     assert.ok(west);
     assert.deepEqual(

@@ -13,6 +13,9 @@ import { connectQueryLifecycle, createQueryClient } from '@/state/query-client';
 import { colors, fonts } from '@/theme';
 import { DemoIdentity } from '@/demo/identity';
 
+// Give a cold notification settings link a screen to dismiss back to.
+export const unstable_settings = { anchor: '(tabs)' };
+
 void SplashScreen.preventAutoHideAsync();
 
 const theme = {
@@ -57,7 +60,12 @@ export default function RootLayout() {
           <StatusBar style="light" />
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
             <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="notifications" options={{ presentation: 'modal', headerShown: true }} />
+            <Stack.Screen
+              name="notifications"
+              options={Platform.OS === 'ios'
+                ? { presentation: 'formSheet', sheetGrabberVisible: true }
+                : { presentation: 'modal', headerShown: true }}
+            />
             <Stack.Screen name="+not-found" options={{ headerShown: true, title: 'Not Found' }} />
           </Stack>
           <DemoIdentity />

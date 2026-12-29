@@ -1,6 +1,6 @@
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { GameSide, Linescore as LinescoreData } from '@/api/schemas';
-import { colors, layout, space, typography } from '@/theme';
+import { colors, space, typography } from '@/theme';
 
 type LinescoreProps = {
   linescore: LinescoreData;
@@ -8,101 +8,57 @@ type LinescoreProps = {
   home: GameSide;
 };
 
-const TEAM_WIDTH = 64;
-const MAX_CELL_WIDTH = 40;
+const fit = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.65 } as const;
 
-type RowProps = {
-  side: GameSide;
-  scores: readonly string[];
-  labels: readonly string[];
-  cellWidth: number;
-};
-
-function Row({ side, scores, labels, cellWidth }: RowProps) {
+function Row({ side, scores, labels }: { side: GameSide; scores: string[]; labels: string[] }) {
   const values = labels.map((label, index) => `${label} ${scores[index] ?? 'not played'}`);
+  const emphasis = { color: side.leading ? colors.text : colors.textTertiary };
   return (
     <View
       accessible
       accessibilityLabel={`${side.name}: ${values.join(', ')}, total ${side.score || 'none'}`}
       style={styles.row}
     >
-      <Text numberOfLines={1} style={[typography.callout, styles.team, { fontWeight: '700' }]}>
-        {side.abbr}
-      </Text>
-      {labels.map((label, index) => (
-        <Text
-          key={label}
-          maxFontSizeMultiplier={1.4}
-          style={[typography.callout, styles.cell, { width: cellWidth, color: colors.textSecondary }]}
-        >
-          {scores[index] ?? '–'}
-        </Text>
-      ))}
-      <Text
-        maxFontSizeMultiplier={1.4}
-        style={[
-          typography.callout,
-          styles.cell,
-          {
-            width: cellWidth,
-            color: side.leading ? colors.text : colors.textSecondary,
-            fontWeight: '700',
-          },
-        ]}
-      >
-        {side.score || '–'}
-      </Text>
+      <Text {...fit} style={[styles.value, styles.team, emphasis]}>{side.abbr}</Text>
+      {labels.map((label, index) => {
+        const score = scores[index] || '–';
+        return (
+          <Text key={label} {...fit} style={[styles.period, styles.cell, score === '–' && { color: colors.textMuted }]}>
+            {score}
+          </Text>
+        );
+      })}
+      <Text {...fit} style={[styles.value, styles.total, emphasis]}>{side.score}</Text>
     </View>
   );
 }
 
 export function Linescore({ linescore, away, home }: LinescoreProps) {
-  const { width } = useWindowDimensions();
-  if (linescore.labels.length === 0) return null;
-  const columns = linescore.labels.length + 1;
-  const cellWidth = Math.min(
-    MAX_CELL_WIDTH,
-    Math.floor((width - layout.screenPadding * 2 - TEAM_WIDTH) / columns),
-  );
   return (
-    <View style={styles.table}>
-      <View style={styles.row} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+    <View testID="linescore" style={styles.table}>
+      <View
+        style={[styles.row, { minHeight: 16 }]}
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+      >
         <View style={styles.team} />
         {linescore.labels.map((label) => (
-          <Text
-            key={label}
-            maxFontSizeMultiplier={1.4}
-            style={[typography.caption, styles.cell, { width: cellWidth }]}
-          >
-            {label}
-          </Text>
+          <Text key={label} {...fit} style={[typography.label, styles.cell]}>{label}</Text>
         ))}
-        <Text maxFontSizeMultiplier={1.4} style={[typography.caption, styles.cell, { width: cellWidth }]}>
-          T
-        </Text>
+        <Text {...fit} style={[typography.label, styles.total]}>T</Text>
       </View>
-      <Row side={away} scores={linescore.away} labels={linescore.labels} cellWidth={cellWidth} />
-      <Row side={home} scores={linescore.home} labels={linescore.labels} cellWidth={cellWidth} />
+      <Row side={away} scores={linescore.away} labels={linescore.labels} />
+      <Row side={home} scores={linescore.home} labels={linescore.labels} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  table: {
-    paddingHorizontal: layout.screenPadding,
-    paddingTop: space.lg,
-    gap: space.xs,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  team: {
-    flex: 1,
-    minWidth: TEAM_WIDTH,
-  },
-  cell: {
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
-  },
+  table: { paddingHorizontal: space.xl, paddingTop: 18, gap: space.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.xxs, minHeight: 22 },
+  team: { width: 58 },
+  total: { width: 42, textAlign: 'right' },
+  cell: { flex: 1, textAlign: 'right' },
+  value: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  period: { fontSize: 15, fontWeight: '500', color: colors.textSecondary, fontVariant: ['tabular-nums'] },
 });

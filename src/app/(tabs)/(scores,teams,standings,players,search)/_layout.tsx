@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router/stack';
 import { SplitView } from '@/navigation/split-view';
+import { GameSelectionProvider } from '@/screens/game/selection';
 import { useReducedMotion } from '@/state/reduced-motion';
 import { colors } from '@/theme';
 
@@ -18,18 +19,20 @@ export const unstable_settings = {
 export default function TabStackLayout() {
   const reducedMotion = useReducedMotion();
   return (
-    <SplitView>
-      <Stack
-        screenOptions={{
-          animation: reducedMotion ? 'fade' : 'default',
-          headerBackButtonDisplayMode: 'minimal',
-          headerShadowVisible: false,
-          headerTintColor: colors.text,
-          headerTitleStyle: { color: colors.text },
-          headerLargeTitleStyle: { color: colors.text },
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      />
-    </SplitView>
+    <GameSelectionProvider>
+      <SplitView>
+        <Stack
+          screenOptions={{
+            animation: reducedMotion ? 'fade' : 'default',
+            headerBackButtonDisplayMode: 'minimal',
+            headerShadowVisible: false,
+            headerTintColor: colors.text,
+            headerTitleStyle: { color: colors.text },
+            headerLargeTitleStyle: { color: colors.text },
+            contentStyle: { backgroundColor: colors.background },
+          }}
+        />
+      </SplitView>
+    </GameSelectionProvider>
   );
 }
