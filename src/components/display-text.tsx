@@ -24,9 +24,7 @@ export function DisplayText({ size: fontSize, tone = 'primary', style, ...props 
         loaded ? { fontFamily: fonts.display } : { fontWeight: '800', fontStyle: 'italic' },
         {
           fontSize,
-          lineHeight: Math.round(fontSize * 1.12),
           color: tone === 'primary' ? colors.text : colors.textTertiary,
-          fontVariant: ['tabular-nums'],
         },
         style,
       ]}
