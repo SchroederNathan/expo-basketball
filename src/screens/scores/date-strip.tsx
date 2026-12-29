@@ -64,7 +64,6 @@ export function DateStrip({ dates, selectedIndex, position, today, width, onSele
   useAnimatedReaction(
     () => position.get(),
     (page) => scrollTo(strip, page * slot, 0, false),
-    [slot],
   );
 
   return (
