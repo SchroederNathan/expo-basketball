@@ -1,5 +1,5 @@
-// A game lights the fabric from both sides, one team per side. A team or
-// player page washes one team's color down from the top.
+// A game lights the fabric from both sides, one team per side. A team
+// profile washes its color down from the top.
 export type Palette =
   | Readonly<{ kind: 'matchup'; away: string; home: string }>
   | Readonly<{ kind: 'team'; color: string }>;

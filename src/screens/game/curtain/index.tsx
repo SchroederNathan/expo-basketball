@@ -9,11 +9,10 @@ import { colors } from '@/theme';
 import { CURTAIN_HEIGHT, CURTAIN_TOP, samePalette, VISIBLE_BOTTOM, type Palette } from './model';
 import { CurtainSurfaceView } from './surface';
 
-// The animated leather fabric behind the game, team and player headers.
-export function GameCurtain({ palette, active, contentOriginY, scrollY }: Readonly<{
+// The animated leather fabric behind game and team headers.
+export function GameCurtain({ palette, active, scrollY }: Readonly<{
   palette: Palette | null;
   active: boolean;
-  contentOriginY: number;
   scrollY: SharedValue<number>;
 }>) {
   const reduced = useReducedMotion();
@@ -26,7 +25,7 @@ export function GameCurtain({ palette, active, contentOriginY, scrollY }: Readon
   if (palette && !samePalette(palette, retained)) setRetained(palette);
   const reveal = useSharedValue(0);
   const onReady = useCallback(() => {
-    reveal.set(withTiming(1, { duration: 800, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.Never }));
+    reveal.set(withTiming(1, { duration: 800, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.System }));
   }, [reveal]);
   const onUnavailable = useCallback(() => reveal.set(0), [reveal]);
 
@@ -42,14 +41,13 @@ export function GameCurtain({ palette, active, contentOriginY, scrollY }: Readon
     };
   }, []);
   useAnimatedReaction(
-    () => contentOriginY + VISIBLE_BOTTOM - Math.max(0, scrollY.get()) > 0,
+    () => VISIBLE_BOTTOM - Math.max(0, scrollY.get()) > 0,
     (visible, previous) => {
       if (visible !== previous) scheduleOnRN(setInView, visible);
     },
-    [contentOriginY],
   );
   const position = useAnimatedStyle(() => ({
-    transform: [{ translateY: contentOriginY + CURTAIN_TOP - Math.max(0, scrollY.get()) }],
+    transform: [{ translateY: CURTAIN_TOP - Math.max(0, scrollY.get()) }],
   }));
   const opacity = useAnimatedStyle(() => ({ opacity: reveal.get() }));
   const visible = active && foreground && pageVisible && inView;
