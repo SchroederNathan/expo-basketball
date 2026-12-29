@@ -47,7 +47,7 @@ function Score({ game, side }: { game: Game; side: 'away' | 'home' }) {
       adjustsFontSizeToFit
       minimumFontScale={0.55}
       tone={opponent.leading && !game[side].leading ? 'muted' : 'primary'}
-      style={{ flex: 1, textAlign: side === 'away' ? 'right' : 'left' }}
+      style={{ flex: 1, textAlign: side === 'away' ? 'right' : 'left', fontVariant: ['tabular-nums'] }}
     >
       {game[side].score}
     </DisplayText>
@@ -72,7 +72,7 @@ export function GameHero({ game }: { game: Game }) {
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.55}
-            style={{ color: colors.foreground }}
+            style={{ color: colors.foreground, fontVariant: ['tabular-nums'] }}
           >
             {game.status}
           </DisplayText>

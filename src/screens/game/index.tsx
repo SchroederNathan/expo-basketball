@@ -59,7 +59,8 @@ export function GameScreen() {
 
 function GameDetail({ gameRef }: { gameRef: GameRef }) {
   const { zone } = useCalendar();
-  const { insetTop, paddingTop, paddingBottom, contentInsetAdjustmentBehavior } = useDetailInsets();
+  const { split, insetTop, paddingTop, paddingBottom, contentInsetAdjustmentBehavior } = useDetailInsets();
+  const nativeShareButton = Platform.OS === 'ios' && !split;
   const focused = useIsFocused();
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((event) => {
@@ -101,7 +102,17 @@ function GameDetail({ gameRef }: { gameRef: GameRef }) {
         options={{
           title: '',
           headerTransparent: true,
-          headerRight: game
+          unstable_headerRightItems: game && nativeShareButton
+            ? () => [{
+                type: 'button',
+                identifier: 'game-share',
+                label: '',
+                accessibilityLabel: 'Share',
+                icon: { type: 'sfSymbol', name: 'square.and.arrow.up' },
+                onPress: () => void shareGame(game),
+              }]
+            : undefined,
+          headerRight: game && !nativeShareButton
             ? () => (
                 <HeaderIconButton
                   icon={{ ios: 'square.and.arrow.up', android: 'share' }}
