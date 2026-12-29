@@ -2,7 +2,7 @@ import { useGlobalSearchParams, useIsFocused, usePathname, useRouter } from 'exp
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GameScreen } from '@/screens/game';
 import { PlayerScreen } from '@/screens/player';
@@ -22,6 +22,7 @@ import {
 } from './split';
 
 const PANE_HEADER_HEIGHT = 44;
+const IOS_RESIZE_SETTLE_MS = 500;
 
 // Wraps one tab's stack. Narrow windows render the stack alone, exactly as on
 // a phone. Wide windows keep the stack (the list) in a left column and show
@@ -68,11 +69,23 @@ export function SplitView({ children }: { children: ReactNode }) {
         router.dismissAll();
         setHistory([entry]);
       }
-    } else if (history.length > 0) {
+    }
+  }, [split, focused, pathname, params, router]);
+
+  useEffect(() => {
+    if (split || !focused || history.length === 0) return;
+    const restoreStack = () => {
       for (const entry of history) router.push(detailHref(entry));
       setHistory([]);
-    }
-  }, [split, focused, pathname, params, history, router]);
+    };
+    if (Platform.OS !== 'ios') return restoreStack();
+
+    // When the Duo closes, UIKit is still laying out the vertical tab bar
+    // after the new window size arrives. Pushing a screen during that layout
+    // can mutate the controller list while UIKit iterates it.
+    const timer = setTimeout(restoreStack, IOS_RESIZE_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [split, focused, history, router]);
 
   const top = history.at(-1);
   const listLinks = useMemo<SplitLinks>(
@@ -100,8 +113,8 @@ export function SplitView({ children }: { children: ReactNode }) {
       <View style={split ? { width: listPaneWidth(width) } : styles.fill}>
         <SplitLinksContext value={split ? listLinks : null}>{children}</SplitLinksContext>
       </View>
-      {split ? (
-        <View style={styles.detailPane}>
+      {split || (Platform.OS === 'ios' && top) ? (
+        <View style={split ? styles.detailPane : styles.collapsingPane}>
           <SplitLinksContext value={paneLinks}>
             {top ? (
               <PaneEntry
@@ -213,6 +226,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: colors.hairline,
+  },
+  collapsingPane: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.background,
   },
   header: {
     position: 'absolute',
